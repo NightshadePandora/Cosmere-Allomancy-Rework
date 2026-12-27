@@ -342,8 +342,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
-		Vec3 intendedDir = ((ironClimb && !isPush) || (steelFlight && isPush)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
-		boolean steelFlightControl = steelFlight && isPush && intendedDir.lengthSqr() > 1.0E-6 && !suppressAssist;
+		Vec3 intendedDir = ((!isPush && ironClimb) || isPush) ? computeClientIntendedDirection(player) : Vec3.ZERO;
+		boolean steelFlightControl = isPush && intendedDir.lengthSqr() > 1.0E-6 && !suppressAssist;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
@@ -576,7 +576,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
-			if ((!isPush && ironClimb) || (isPush && steelFlight)) {
+			if ((!isPush && ironClimb) || isPush) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
 				if (intendedDirSend.lengthSqr() > 1.0E-6) {
 					nbt.putDouble("intendedDirX", intendedDirSend.x);
@@ -948,12 +948,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		if (!blocks.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
+			if (((!isPush && data.getState(this) == 1) || isPush) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
 			else pushpullBlocks(data);
 		}
 		if (!entities.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
+			if (((!isPush && data.getState(this) == 1) || isPush) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
 			else pushpullEntities(data);
 		}
 
