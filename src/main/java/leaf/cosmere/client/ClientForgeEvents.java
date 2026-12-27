@@ -68,7 +68,7 @@ public class ClientForgeEvents
 			stateCyclePressTicks++;
 			if (!stateCycleRadialOpened && stateCyclePressTicks >= 6) {
 				SpiritwebCapability.get(player).ifPresent(spiritweb -> {
-					Manifestation selected = spiritweb.getSelectedManifestation();
+					Manifestation selected = getActiveSelectedManifestation(spiritweb);
 					if (selected != null && selected.getMaxState() > 1) {
 						mc.setScreen(new ManifestationStateRadialScreen(selected));
 						stateCycleRadialOpened = true;
@@ -78,7 +78,7 @@ public class ClientForgeEvents
 		} else {
 			if (stateCyclePressTicks >= 0 && !stateCycleRadialOpened) {
 				SpiritwebCapability.get(player).ifPresent(spiritweb -> {
-					Manifestation selected = spiritweb.getSelectedManifestation();
+					Manifestation selected = getActiveSelectedManifestation(spiritweb);
 					if (selected == null || selected.getMaxState() <= 1) {
 						player.displayClientMessage(Component.literal("No stateable manifestation selected"), true);
 						return;
@@ -237,6 +237,23 @@ public class ClientForgeEvents
 				}
 			}
 		});
+	}
+
+	private static Manifestation getActiveSelectedManifestation(leaf.cosmere.api.spiritweb.ISpiritweb spiritweb)
+	{
+		// Prefer Alternate HUD selection when present (HUD keeps its own selected metal)
+		try {
+			Class<?> hud = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
+			java.lang.reflect.Method m = hud.getMethod("getSelectedManifestation");
+			Object result = m.invoke(null);
+			if (result instanceof Manifestation man) {
+				if (man.getRegistryName() == null || !"none".equals(man.getRegistryName().getPath())) {
+					return man;
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return spiritweb.getSelectedManifestation();
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
