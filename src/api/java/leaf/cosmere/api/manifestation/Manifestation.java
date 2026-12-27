@@ -83,6 +83,21 @@ public class Manifestation implements IManifestationProvider
 		return false;
 	}
 
+	public int getMaxState()
+	{
+		return 1;
+	}
+
+	public String getStateName(int state)
+	{
+		return getName();
+	}
+
+	public boolean hasStates()
+	{
+		return getMaxState() > 1;
+	}
+
 	/**
 	 * @param data : spiritweb of whatever entity that's using this manifestation
 	 * @return true if this manifestation should trigger a {@link net.minecraft.world.level.gameevent.GameEvent} for sculk sensors and wardens to pick up

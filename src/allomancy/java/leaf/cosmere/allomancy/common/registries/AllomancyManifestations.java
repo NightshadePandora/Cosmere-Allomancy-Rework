@@ -24,7 +24,7 @@ public class AllomancyManifestations
 	// Allomancy
 	public static final Map<Metals.MetalType, ManifestationRegistryObject<AllomancyManifestation>> ALLOMANCY_POWERS =
 			Arrays.stream(EnumUtils.METAL_TYPES)
-					.filter(Metals.MetalType::hasAssociatedManifestation)
+					.filter(metalType -> metalType.hasAssociatedManifestation() || metalType == Metals.MetalType.MALATIUM)
 					.collect(Collectors.toMap(
 							Function.identity(),
 							metalType ->

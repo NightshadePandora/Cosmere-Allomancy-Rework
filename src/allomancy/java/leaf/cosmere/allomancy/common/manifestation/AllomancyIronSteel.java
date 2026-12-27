@@ -9,16 +9,20 @@ import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.config.AllomancyConfigs;
 import leaf.cosmere.allomancy.common.entities.CoinProjectile;
 import leaf.cosmere.allomancy.common.items.CoinPouchItem;
+import leaf.cosmere.allomancy.common.registries.AllomancyManifestations;
 import leaf.cosmere.api.CosmereAPI;
 import leaf.cosmere.api.CosmereTags;
 import leaf.cosmere.api.Metals;
 import leaf.cosmere.api.helpers.CodecHelper;
 import leaf.cosmere.api.helpers.RegistryHelper;
 import leaf.cosmere.api.math.VectorHelper;
+import leaf.cosmere.api.manifestation.Manifestation;
 import leaf.cosmere.api.spiritweb.ISpiritweb;
 import leaf.cosmere.common.cap.entity.SpiritwebCapability;
 import leaf.cosmere.common.network.packets.SyncPushPullMessage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -56,10 +60,130 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static Set<String> s_whiteList = null;
 	private static Set<String> s_blackList = null;
 
+	// Kinetic impact meter (server-owned)
+	private static final Map<UUID, KineticMeter> KINETIC_METERS = new HashMap<>();
+	private static final double METER_SPEED_THRESHOLD = 0.45D;
+	private static final double METER_RAMP_UP = 0.04D * 1.75D; // 75% faster
+	private static final double METER_RAMP_DOWN = 0.03D;
+	private static final double CRASH_SPEED_DROP = 0.25D;
+	private static final float CRASH_DAMAGE_SCALE = 10.0F;
+
+	private static final class KineticMeter {
+		double avgSpeed = 0.0D;
+		double risk = 0.0D;
+		double prevSpeed = 0.0D;
+	}
+
+	// client-side control state
+	private static int ironCatapultChargeTicks = 0;
+	private static int ironCatapultReleaseTicks = 0;
+	private static int ropePullStrengthClient = 100;
+	private static int ropePushStrengthClient = 100;
+	public static boolean isRopePullHeldClient = false;
+	public static boolean isRopePushHeldClient = false;
+	private static boolean wasRopePullHeldClient = false;
+	private static boolean wasRopePushHeldClient = false;
+	private static boolean wasMoveKeyDownClient = false;
+
+	// ported flight/strength state (from session snapshot)
+	private boolean lastMovePressed = false;
+	private long lastSlingshotTick = -999L;
+	private static int flightPushStrengthPct = 100;
+	private static int precisionPushStrengthPct = 100;
+	public static volatile boolean lastFlightModeActive = false;
+	public static volatile boolean lastSteelPushActive = false;
+	private static final UUID STEEL_FLIGHT_GRAVITY_UUID = UUID.fromString("7f2e5a8a-2f6c-4d6a-9c1b-4d9f0b4b8a11");
+
 	public AllomancyIronSteel(Metals.MetalType metalType)
 	{
 		super(metalType);
 		this.isPush = metalType == Metals.MetalType.STEEL;
+	}
+
+	@Override
+	public int getMaxState()
+	{
+		return 2; // 0=Precision, 1=Iron Climb/Steel Flight (Mist Flight disabled)
+	}
+
+	@Override
+	public String getStateName(int state)
+	{
+		if (isPush)
+		{
+			return state == 1 ? "Steel Flight" : "Precision";
+		}
+		return state == 1 ? "Iron Climb" : "Precision";
+	}
+
+	// --- Iron tether (state 1) ---
+	private static boolean ironTetherLatchedClient = false;
+	private static boolean wasPullKeyDownClient = false;
+	private static int ironTetherTapTicksClient = 0;
+	private static Vec3 ironTetherMarkerClient = null;
+
+	/**
+	 * Weight multiplier for Steel push movement. Hook for future Feruchemy integration.
+	 */
+	public static double getSteelMovementWeightFactor(Player player)
+	{
+		return 1.0D;
+	}
+
+	public static void adjustRopeStrength(boolean push, int delta)
+	{
+		if (push) ropePushStrengthClient = Mth.clamp(ropePushStrengthClient + delta, 5, 100);
+		else ropePullStrengthClient = Mth.clamp(ropePullStrengthClient + delta, 5, 100);
+	}
+
+	@OnlyIn(Dist.CLIENT)
+	private static void spawnIronCatapultPreview(Minecraft mc, Player player)
+	{
+		if (mc.level == null) return;
+		Vec3 eye = player.getEyePosition();
+		Vec3 look = player.getLookAngle().normalize();
+		Vec3 dir = look;
+		try {
+			IronSteelLinesThread thread = IronSteelLinesThread.getInstance();
+			if (thread != null) {
+				Vec3 anchor = thread.getClosestMetalObject();
+				if (anchor != null) {
+					Vec3 toAnchor = anchor.subtract(eye);
+					if (toAnchor.lengthSqr() > 1.0E-6) {
+						// look-biased, anchor-solved-ish preview
+						dir = toAnchor.normalize().scale(0.65).add(look.scale(0.35)).normalize();
+					}
+				}
+			}
+		} catch (Throwable ignored) {}
+		org.joml.Vector3f ironColor = new org.joml.Vector3f(0.65f, 0.72f, 0.82f);
+		net.minecraft.core.particles.DustParticleOptions dust = new net.minecraft.core.particles.DustParticleOptions(ironColor, 1.0f);
+		for (int i = 1; i <= 18; i++) {
+			Vec3 p = eye.add(dir.scale(i * 0.6));
+			mc.level.addParticle(dust, p.x, p.y, p.z, 0.0, 0.0, 0.0);
+		}
+	}
+
+	public static int getRopeStrength(boolean push)
+	{
+		return push ? ropePushStrengthClient : ropePullStrengthClient;
+	}
+
+	public static int getFlightPushStrengthPct() { return flightPushStrengthPct; }
+	public static int getPrecisionPushStrengthPct() { return precisionPushStrengthPct; }
+	public static void adjustFlightPushStrengthPct(int delta) { flightPushStrengthPct = Mth.clamp(flightPushStrengthPct + delta, 5, 100); }
+	public static void adjustPrecisionPushStrengthPct(int delta) { precisionPushStrengthPct = Mth.clamp(precisionPushStrengthPct + delta, 5, 100); }
+
+	public boolean isClimbFlightState(ISpiritweb data)
+	{
+		return data.getState(this) == 1;
+	}
+
+	private boolean isOtherMetalBurning(ISpiritweb cap)
+	{
+		final Metals.MetalType other = isPush ? Metals.MetalType.IRON : Metals.MetalType.STEEL;
+		final Manifestation otherMani = AllomancyManifestations.ALLOMANCY_POWERS.get(other).get();
+		return otherMani.isActive(cap);
 	}
 
 	private static HashMap<TagKey<Block>, Double> initHashMap()
@@ -98,6 +222,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		else
 		{
+			updateKineticMeter(data);
+			if (data instanceof SpiritwebCapability sw) {
+				handleSpecialMovement(sw);
+			}
 			performEffectServer(data);
 		}
 	}
@@ -146,13 +274,69 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			createWhitelist(cap.getLiving());
 		}
 
-		//Pushes/Pulls on Nearby Metals
-		if (getKeyBinding().isDown())
-		{
-			final Minecraft mc = Minecraft.getInstance();
-			Player player = mc.player;
-			Level level = mc.level;
+		final Minecraft mc = Minecraft.getInstance();
+		Player player = mc.player;
+		Level level = mc.level;
+		if (player == null || level == null) return;
 
+		final boolean ctrlDown = Screen.hasControlDown();
+		final boolean altDown = Screen.hasAltDown();
+		final boolean keyDown = getKeyBinding().isDown();
+		final boolean jumpDown = mc.options.keyJump.isDown();
+		final boolean otherBurning = isOtherMetalBurning(cap);
+
+		final int state = cap.getState(this);
+		final boolean ironClimb = !isPush && state == 1;
+		final boolean steelFlight = isPush && state == 1;
+
+		// Ctrl alone disables pulling/pushing for running/parkour (mapping).
+		boolean suppressAssist = ctrlDown && !keyDown && !jumpDown;
+		// Steel: Ctrl+Jump = steel-jump (only when steel active in Steel Flight state and anchors exist).
+		boolean steelJump = isPush && ctrlDown && jumpDown && steelFlight
+				&& IronSteelLinesThread.getInstance() != null
+				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
+		// Iron: Ctrl+Pull = charged catapult (hold to charge).
+		boolean catapultCharging = !isPush && ctrlDown && keyDown;
+		// Push keybind + sustained-flight = Drift.
+		boolean drift = isPush && steelFlight && keyDown && !ctrlDown;
+		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
+		boolean lock = otherBurning && mc.options.keyAttack.isDown() && mc.options.keyUse.isDown();
+
+		// Iron tether: tap pull key to latch/unlatch in Iron Climb
+		if (!isPush && ironClimb) {
+			if (keyDown && !wasPullKeyDownClient && !ctrlDown) {
+				// potential tap start; actual toggle on release handled below
+			}
+			if (!keyDown && wasPullKeyDownClient && !ctrlDown) {
+				// tap (short) toggles tether latch
+				if (ironTetherTapTicksClient <= 6) {
+					ironTetherLatchedClient = !ironTetherLatchedClient;
+					ironTetherMarkerClient = ironTetherLatchedClient ? player.position() : null;
+					player.displayClientMessage(Component.literal("Iron tether: " + (ironTetherLatchedClient ? "ON" : "OFF")), true);
+				}
+				ironTetherTapTicksClient = 0;
+			}
+			if (keyDown && !ctrlDown) ironTetherTapTicksClient++;
+			if (!keyDown) { /* keep counter reset handled */ }
+		} else {
+			ironTetherTapTicksClient = 0;
+		}
+		wasPullKeyDownClient = keyDown;
+
+		// Movement press removes tether marker (client)
+		boolean movePressedNow = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown();
+		if (ironClimb && ironTetherLatchedClient && movePressedNow) {
+			ironTetherMarkerClient = null;
+		}
+		// If tether is latched in Iron Climb, keep pull active even without holding key
+		boolean effectiveKeyDown = keyDown;
+		if (ironClimb && ironTetherLatchedClient && !ctrlDown && !catapultCharging) {
+			effectiveKeyDown = true;
+		}
+
+		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
+		if (effectiveKeyDown && !suppressAssist && !catapultCharging)
+		{
 			boolean hitEntity = false;
 			Entity entityHitResult = null;
 
@@ -196,8 +380,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 				if (hitEntity)
 				{
-					//tracks entity if it meets requirements
-					//eg must contain metal
 					hasChanged = trackValidEntity(data, entityHitResult);
 				}
 				else
@@ -214,7 +396,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		else
 		{
-			//clear list
 			if (!blocks.isEmpty())
 			{
 				blocks.clear();
@@ -225,11 +406,101 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				entities.clear();
 				hasChanged = true;
 			}
-
 		}
 
-		//sync the move things.
-		//we don't let the spirit web sync from client back to server, so this is needed.
+		// Rope mapping: Iron LMB = rope-pull, Steel RMB = rope-push.
+		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown();
+		boolean ropePushHeld = isPush && mc.options.keyUse.isDown();
+		isRopePullHeldClient = ropePullHeld;
+		isRopePushHeldClient = ropePushHeld;
+		BlockPos ropeAnchorBlock = null;
+		int ropeAnchorEntity = -1;
+		if ((ropePullHeld || ropePushHeld))
+		{
+			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance().getClosestMetalObject();
+			if (closestMetalObjectVec3 != null)
+			{
+				BlockPos bp = BlockPos.containing(closestMetalObjectVec3);
+				BlockState bs = level.getBlockState(bp);
+				if (bs.isAir())
+				{
+					AABB aabb = new AABB(bp);
+					for (Entity ent : level.getEntities(player, aabb, potentialEntityHit -> !potentialEntityHit.isSpectator()))
+					{
+						if (entityContainsMetal(ent))
+						{
+							ropeAnchorEntity = ent.getId();
+							break;
+						}
+					}
+				}
+				if (ropeAnchorEntity == -1)
+				{
+					ropeAnchorBlock = bp;
+				}
+				hasChanged = true;
+			}
+			// no valid anchor -> do not attach (no fallback)
+		}
+		if (!isPush && wasRopePullHeldClient != ropePullHeld) hasChanged = true;
+		if (isPush && wasRopePushHeldClient != ropePushHeld) hasChanged = true;
+		wasRopePullHeldClient = ropePullHeld;
+		wasRopePushHeldClient = ropePushHeld;
+
+		// charged catapult: accumulate/release via local timer
+		boolean movementPressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown();
+		if (ironCatapultChargeTicks > 0 && movementPressed)
+		{
+			ironCatapultChargeTicks = 0;
+			ironCatapultReleaseTicks = 0;
+			hasChanged = true;
+		}
+		else if (catapultCharging)
+		{
+			ironCatapultChargeTicks++;
+			player.displayClientMessage(Component.literal("Catapult charge: " + Math.min(16, (ironCatapultChargeTicks / 20) + 1) + "/16"), true);
+			spawnIronCatapultPreview(mc, player);
+			hasChanged = true;
+		}
+		else if (ironCatapultChargeTicks > 0 && keyDown)
+		{
+			player.displayClientMessage(Component.literal("Catapult charge (held): " + Math.min(16, (ironCatapultChargeTicks / 20) + 1) + "/16"), true);
+			spawnIronCatapultPreview(mc, player);
+		}
+		else if (ironCatapultChargeTicks > 0 && !keyDown)
+		{
+			ironCatapultReleaseTicks = ironCatapultChargeTicks;
+			ironCatapultChargeTicks = 0;
+			// turn off tethers to avoid conflict
+			ironTetherLatchedClient = false;
+			ironTetherMarkerClient = null;
+			hasChanged = true;
+		}
+
+		if (steelJump) hasChanged = true;
+		if (drift || brace || lock) hasChanged = true;
+
+		// Ported slingshot trigger (Steel Flight state, fresh movement press near ground)
+		if (isPush && cap.getState(this) == 1) {
+			boolean movePressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
+			boolean freshPress = movePressed && !wasMoveKeyDownClient;
+			wasMoveKeyDownClient = movePressed;
+			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -1.5, 0.0));
+			if (freshPress && nearGround && level.getGameTime() - lastSlingshotTick > 10L) {
+				Vec3 look = player.getLookAngle();
+				Vec3 dir = new Vec3(look.x, 0, look.z);
+				if (mc.options.keyJump.isDown()) dir = dir.add(0, 1, 0);
+				if (dir.lengthSqr() > 1.0E-6) {
+					dir = dir.normalize();
+					lastSlingshotTick = level.getGameTime();
+					double burst = 1.8 * ((double) flightPushStrengthPct / 100.0);
+					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
+				}
+			}
+		} else {
+			wasMoveKeyDownClient = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
+		}
+
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
@@ -238,11 +509,35 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					.ifPresent(inbt1 -> nbt.put(isPush ? "pushBlocks" : "pullBlocks", inbt1));
 			nbt.putIntArray(isPush ? "pushEntities" : "pullEntities", entities);
 			nbt.putInt("weight", IronSteelLinesThread.getInstance().getWeight());
+			nbt.putBoolean("drift", drift);
+			nbt.putBoolean("brace", brace);
+			nbt.putBoolean("lock", lock);
+			nbt.putBoolean("steelJump", steelJump);
+			if (catapultCharging)
+			{
+				nbt.putInt("catapultCharge", ironCatapultChargeTicks);
+			}
+			if (ironCatapultReleaseTicks > 0)
+			{
+				nbt.putBoolean("catapultRelease", true);
+				nbt.putInt("catapultCharge", ironCatapultReleaseTicks);
+				ironCatapultReleaseTicks = 0;
+			}
+			if (ropePullHeld && !isPush)
+			{
+				if (ropeAnchorBlock != null) nbt.putLong("ropePullAnchor", ropeAnchorBlock.asLong());
+				if (ropeAnchorEntity != -1) nbt.putInt("ropePullAnchorEntity", ropeAnchorEntity);
+				nbt.putInt("ropePullStrength", ropePullStrengthClient);
+			}
+			if (ropePushHeld && isPush)
+			{
+				if (ropeAnchorBlock != null) nbt.putLong("ropePushAnchor", ropeAnchorBlock.asLong());
+				if (ropeAnchorEntity != -1) nbt.putInt("ropePushAnchorEntity", ropeAnchorEntity);
+				nbt.putInt("ropePushStrength", ropePushStrengthClient);
+			}
 			Allomancy.packetHandler().sendToServer(new SyncPushPullMessage(nbt));
 		}
 	}
-
-
 	public boolean trackValidEntity(ISpiritweb cap, Entity entity)
 	{
 		//perform the entity move thing.
@@ -262,6 +557,260 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		return false;
 	}
 
+	private void updateKineticMeter(ISpiritweb cap)
+	{
+		final LivingEntity living = cap.getLiving();
+		if (!(living instanceof Player player) || !player.isAlive())
+		{
+			return;
+		}
+
+		final UUID id = player.getUUID();
+		final KineticMeter meter = KINETIC_METERS.computeIfAbsent(id, k -> new KineticMeter());
+
+		final Vec3 dm = player.getDeltaMovement();
+		final double speed = dm.length();
+		meter.avgSpeed += (speed - meter.avgSpeed) * 0.15D; // ~1s smoothing
+
+		if (meter.avgSpeed >= METER_SPEED_THRESHOLD)
+		{
+			double over = Math.min(1.0D, (meter.avgSpeed - METER_SPEED_THRESHOLD) / 0.8D);
+			meter.risk = Math.min(1.0D, meter.risk + (METER_RAMP_UP * (0.5D + over)));
+		}
+		else
+		{
+			meter.risk = Math.max(0.0D, meter.risk - METER_RAMP_DOWN);
+		}
+
+		final double speedDrop = meter.prevSpeed - speed;
+		final boolean suddenDrop = speedDrop >= CRASH_SPEED_DROP;
+
+		// Self damage only: full meter + sudden speed drop + block/surface impact.
+		if (meter.risk >= 1.0D && suddenDrop && player.horizontalCollision)
+		{
+			float damage = (float) Math.max(0.0D, (speedDrop - CRASH_SPEED_DROP) * CRASH_DAMAGE_SCALE);
+			if (damage > 0.0F)
+			{
+				player.hurt(player.damageSources().flyIntoWall(), damage);
+				player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			}
+			meter.risk *= 0.35D;
+		}
+		else if (suddenDrop && !player.horizontalCollision)
+		{
+			meter.risk = Math.max(0.0D, meter.risk - 0.02D);
+		}
+
+		meter.prevSpeed = speed;
+	}
+
+	private void handleSpecialMovement(SpiritwebCapability data)
+	{
+		final LivingEntity living = data.getLiving();
+		if (!(living instanceof Player player)) return;
+		final boolean otherBurning = isOtherMetalBurning(data);
+
+		// Drift: Push keybind + sustained-flight (Steel state 1)
+		if (isPush && data.driftActive && data.getState(this) == 1)
+		{
+			Vec3 dm = player.getDeltaMovement();
+			player.setDeltaMovement(dm.multiply(0.75D, 0.85D, 0.75D));
+			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.hurtMarked = true;
+		}
+
+		// Steel-jump: Ctrl+Jump (steel side). Uses push anchors; if both burning uses pull anchors too.
+		if (isPush && data.steelJumpRequested)
+		{
+			Vec3 dir = computeAnchorDirection(data, true, otherBurning);
+			if (dir.lengthSqr() > 1.0E-4D && data.getState(this) == 1)
+			{
+				dir = dir.normalize();
+				double strength = Math.min(1.6D, 0.8D + (data.pushPullWeight * 0.05D));
+				Vec3 boost = new Vec3(dir.x * strength, Math.max(0.45D, 0.35D + strength * 0.25D), dir.z * strength);
+				player.setDeltaMovement(player.getDeltaMovement().add(boost));
+				player.hurtMarked = true;
+				player.fallDistance = 0;
+			}
+			data.steelJumpRequested = false;
+		}
+
+		// Charged catapult: Ctrl+Pull release (iron side). Uses pull anchors; if both burning uses push anchors too.
+		if (!isPush && data.catapultReleaseRequested)
+		{
+			int chargeTicks = Math.max(0, data.catapultCharge);
+			int steps = Mth.clamp((chargeTicks / 20) + 1, 1, 16);
+			double strengthAttr = Math.max(1.0D, getStrength(data, false));
+			double maxMult = Math.max(1.0D, strengthAttr / 2.0D);
+			double mult = Math.min(maxMult, steps / 2.0D);
+			Vec3 dir = computeAnchorDirection(data, false, otherBurning);
+			if (dir.lengthSqr() > 1.0E-4D)
+			{
+				dir = dir.normalize();
+				double base = 0.35D + (data.pushPullWeight * 0.04D);
+				Vec3 launch = dir.scale(base * mult);
+				if (player.onGround()) launch = launch.add(0, Math.min(0.8D, 0.2D * mult), 0);
+				player.setDeltaMovement(player.getDeltaMovement().add(launch));
+				player.hurtMarked = true;
+				player.fallDistance = 0;
+			}
+			data.catapultReleaseRequested = false;
+			data.catapultCharge = 0;
+			data.ironTetherActive = false;
+		}
+
+		applyRope(data);
+
+		if (isPush) data.driftActive = false;
+		data.braceActive = false;
+		data.lockActive = false;
+	}
+
+	private void applyRope(SpiritwebCapability data)
+	{
+		final LivingEntity living = data.getLiving();
+		if (!(living instanceof Player player)) return;
+
+		final BlockPos anchorBlock = isPush ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
+		final int anchorEntityId = isPush ? data.ropePushAnchorEntity : data.ropePullAnchorEntity;
+		final int strengthPct = Mth.clamp(isPush ? data.ropePushStrength : data.ropePullStrength, 5, 100);
+		if (anchorBlock == null && anchorEntityId == -1) return;
+
+		Vec3 anchorPos = null;
+		if (anchorEntityId != -1)
+		{
+			Entity e = living.level().getEntity(anchorEntityId);
+			if (e != null) anchorPos = e.position().add(0, e.getBbHeight() * 0.5D, 0);
+		}
+		if (anchorPos == null && anchorBlock != null)
+		{
+			anchorPos = anchorBlock.getCenter();
+		}
+		if (anchorPos == null) return;
+
+		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+		Vec3 diff = isPush ? center.subtract(anchorPos) : anchorPos.subtract(center);
+		double dist = diff.length();
+		if (dist < 1.0E-4D) return;
+		Vec3 dir = diff.normalize();
+
+		double strengthFactor = strengthPct / 100.0D;
+		double base = (isPush ? 0.18D : 0.22D) * strengthFactor;
+		base *= (1.0D + Math.min(2.0D, getStrength(data, false) * 0.05D));
+		base *= getSteelMovementWeightFactor(player);
+
+		Vec3 vel = player.getDeltaMovement();
+
+		// Lock: fixed-radius rope constraint (tangential allowed, radial locked)
+		if (data.lockActive)
+		{
+			Vec3 radial = dir.scale(vel.dot(dir));
+			Vec3 tangential = vel.subtract(radial);
+			Vec3 constrained = tangential;
+			if (data.braceActive)
+			{
+				constrained = tangential.scale(0.70D);
+			}
+			player.setDeltaMovement(constrained.add(dir.scale(Math.min(base, 0.08D))));
+			player.hurtMarked = true;
+			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			return;
+		}
+
+		// Braced: reduce oscillation / stronger hold
+		if (data.braceActive)
+		{
+			base *= 0.85D;
+			Vec3 radial = dir.scale(vel.dot(dir));
+			Vec3 tangential = vel.subtract(radial);
+			player.setDeltaMovement(tangential.scale(0.85D).add(radial.scale(0.95D)));
+		}
+
+		player.setDeltaMovement(player.getDeltaMovement().add(dir.scale(base)));
+		player.hurtMarked = true;
+		player.fallDistance = Math.min(player.fallDistance, 2.0F);
+	}
+
+	private Vec3 computeAnchorDirection(SpiritwebCapability data, boolean pushSide, boolean includeOther)
+	{
+		final LivingEntity living = data.getLiving();
+		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+		Vec3 accum = Vec3.ZERO;
+
+		accum = accum.add(accumulateAnchorDirection(data, center, pushSide));
+		if (includeOther)
+		{
+			accum = accum.add(accumulateAnchorDirection(data, center, !pushSide));
+		}
+
+		return accum;
+	}
+
+	private Vec3 accumulateAnchorDirection(SpiritwebCapability data, Vec3 center, boolean fromPushList)
+	{
+		Vec3 accum = Vec3.ZERO;
+		List<BlockPos> blocks = fromPushList ? data.pushBlocks : data.pullBlocks;
+		for (BlockPos pos : blocks)
+		{
+			Vec3 b = pos.getCenter();
+			Vec3 diff = fromPushList ? center.subtract(b) : b.subtract(center);
+			double d = diff.length();
+			if (d < 1.0E-4D) continue;
+			accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+		}
+		List<Integer> entities = fromPushList ? data.pushEntities : data.pullEntities;
+		for (int id : entities)
+		{
+			Entity e = data.getLiving().level().getEntity(id);
+			if (e == null) continue;
+			Vec3 b = e.position().add(0, e.getBbHeight() * 0.5D, 0);
+			Vec3 diff = fromPushList ? center.subtract(b) : b.subtract(center);
+			double d = diff.length();
+			if (d < 1.0E-4D) continue;
+			accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+		}
+		return accum;
+	}
+
+	private void applyStateMovementBase(SpiritwebCapability data, Player player)
+	{
+		if (player.onGround() || player.isInWater() || player.isFallFlying() || player.onClimbable())
+		{
+			return;
+		}
+
+		Vec3 motion = player.getDeltaMovement();
+		if (isPush)
+		{
+			// Steel Flight base: preserve momentum and reduce gravity while airborne.
+			if (!isWithinGroundDistance(player, 1.5D))
+			{
+				player.setDeltaMovement(motion.x, motion.y + 0.02D, motion.z);
+			}
+			else
+			{
+				// near-surface: small sustain to allow launch/transition, no full hover
+				player.setDeltaMovement(motion.x, Math.max(motion.y, motion.y + 0.01D), motion.z);
+			}
+			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.hurtMarked = true;
+		}
+		else
+		{
+			// Iron Climb base: tether/rope feel, reduced gravity but still felt.
+			player.setDeltaMovement(motion.x * 0.98D, motion.y + 0.015D, motion.z * 0.98D);
+			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.hurtMarked = true;
+		}
+	}
+
+	private static boolean isWithinGroundDistance(Player player, double distance)
+	{
+		Level level = player.level();
+		AABB box = player.getBoundingBox();
+		return !level.noCollision(player, box.move(0, -distance, 0));
+	}
+
 	private void performEffectServer(ISpiritweb cap)
 	{
 		if (cap.getLiving().tickCount % 3 == 0)
@@ -274,6 +823,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		//todo change this. We shouldn't be setting data on the manifestation base
 		List<BlockPos> blocks = isPush ? data.pushBlocks : data.pullBlocks;
 		List<Integer> entities = isPush ? data.pushEntities : data.pullEntities;
+		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
 
 		if (!blocks.isEmpty())
 		{
@@ -282,6 +832,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!entities.isEmpty())
 		{
 			pushpullEntities(data);
+		}
+
+		// State 1 movement base (kept separate from normal Precision behavior)
+		if (hasAnchors && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
+		{
+			applyStateMovementBase(data, player);
 		}
 	}
 
@@ -650,4 +1206,5 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		return Mth.floor(potentialRange * AllomancyConfigs.SERVER.IRON_STEEL_RANGE.get());
 	}
 }
+
 

@@ -52,6 +52,10 @@ public interface ISpiritweb extends INBTSerializable<CompoundTag>
 
 	int getMode(Manifestation manifestation);
 
+	void setState(Manifestation manifestation, int state);
+
+	int getState(Manifestation manifestation);
+
 	void syncToClients(@Nullable ServerPlayer serverPlayerEntity);
 
 	void deactivateCurrentManifestation();

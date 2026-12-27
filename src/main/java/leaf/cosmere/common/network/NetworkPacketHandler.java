@@ -31,6 +31,7 @@ public class NetworkPacketHandler extends BasePacketHandler
 		//client to server
 		registerClientToServer(DeactivateManifestationsMessage.class, DeactivateManifestationsMessage::new);
 		registerClientToServer(ChangeManifestationModeMessage.class, ChangeManifestationModeMessage::decode);
+		registerClientToServer(ChangeManifestationStateMessage.class, ChangeManifestationStateMessage::decode);
 		registerClientToServer(ChangeSelectedManifestationMessage.class, ChangeSelectedManifestationMessage::decode);
 		registerClientToServer(SetSelectedManifestationMessage.class, SetSelectedManifestationMessage::decode);
 		registerClientToServer(StoreTapPowerMessage.class, StoreTapPowerMessage::decode);

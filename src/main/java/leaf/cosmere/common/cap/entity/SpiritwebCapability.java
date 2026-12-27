@@ -68,6 +68,7 @@ public class SpiritwebCapability implements ISpiritweb
 	private final LivingEntity livingEntity;
 
 	public final Map<Manifestation, Integer> MANIFESTATIONS_MODE = new HashMap<>();
+	public final Map<Manifestation, Integer> MANIFESTATIONS_STATE = new HashMap<>();
 	private Manifestation selectedManifestation = ManifestationRegistry.NONE.get();
 	@OnlyIn(Dist.CLIENT)
 	private SpiritwebHud spiritwebHud;
@@ -77,6 +78,21 @@ public class SpiritwebCapability implements ISpiritweb
 	public List<BlockPos> pullBlocks = new ArrayList<>(4);
 	public List<Integer> pullEntities = new ArrayList<>(4);
 	public int pushPullWeight = 1;
+	// transient control flags (not persisted)
+	public boolean driftActive = false;
+	public boolean braceActive = false;
+	public boolean lockActive = false;
+	public boolean steelJumpRequested = false;
+	public boolean catapultReleaseRequested = false;
+	public int catapultCharge = 0;
+	public boolean slingshotRequested = false;
+	public BlockPos ropePullAnchorBlock = null;
+	public int ropePullAnchorEntity = -1;
+	public BlockPos ropePushAnchorBlock = null;
+	public int ropePushAnchorEntity = -1;
+	public int ropePullStrength = 100;
+	public int ropePushStrength = 100;
+	public boolean ironTetherActive = false;
 
 	private CompoundTag nbt;
 
@@ -603,6 +619,10 @@ public class SpiritwebCapability implements ISpiritweb
 	@Override
 	public boolean hasManifestation(Manifestation manifestation, boolean ignoreTemporaryPower)
 	{
+		if (manifestation == null)
+		{
+			return false;
+		}
 		final Attribute attribute = manifestation.getAttribute();
 		if (attribute == null)
 		{
@@ -850,6 +870,38 @@ public class SpiritwebCapability implements ISpiritweb
 		int mode = Math.max(currentMode - 1, aim.modeMin(this));
 		this.setMode(aim, mode);
 		return mode;
+	}
+
+	@Override
+	public void setState(Manifestation manifestation, int state)
+	{
+		final int max = Math.max(0, manifestation.getMaxState() - 1);
+		state = Mth.clamp(state, 0, max);
+		MANIFESTATIONS_STATE.put(manifestation, state);
+	}
+
+	@Override
+	public int getState(Manifestation manifestation)
+	{
+		if (manifestation != null)
+		{
+			return MANIFESTATIONS_STATE.getOrDefault(manifestation, 0);
+		}
+		return 0;
+	}
+
+	public int nextState(Manifestation manifestation)
+	{
+		final int total = Math.max(1, manifestation.getMaxState());
+		if (total <= 1) return 0;
+		int next = (getState(manifestation) + 1) % total;
+		// Mist Flight (state 2) temporarily disabled
+		if (next == 2 && manifestation.getRegistryName() != null) {
+			String path = manifestation.getRegistryName().getPath();
+			if ("iron".equals(path) || "steel".equals(path)) next = 0;
+		}
+		setState(manifestation, next);
+		return next;
 	}
 
 	@Override

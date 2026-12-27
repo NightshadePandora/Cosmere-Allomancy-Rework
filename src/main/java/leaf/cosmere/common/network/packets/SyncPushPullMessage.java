@@ -47,6 +47,11 @@ public class SyncPushPullMessage implements ICosmerePacket
 		{
 			SpiritwebCapability spiritweb = (SpiritwebCapability) cap;
 
+			if (data.getBoolean("strengthOnly")) {
+				// client strength sync (flight/precision pct) - handled client-side; keep server no-op safe
+				return;
+			}
+
 			final String pushBlocks = "pushBlocks";
 			final String pullBlocks = "pullBlocks";
 
@@ -92,6 +97,39 @@ public class SyncPushPullMessage implements ICosmerePacket
 			}
 
 			spiritweb.pushPullWeight = data.getInt("weight");
+
+			// control flags
+			spiritweb.driftActive = data.getBoolean("drift");
+			spiritweb.braceActive = data.getBoolean("brace");
+			spiritweb.lockActive = data.getBoolean("lock");
+			if (data.getBoolean("steelJump")) {
+				spiritweb.steelJumpRequested = true;
+			}
+			if (data.contains("catapultCharge")) {
+				spiritweb.catapultCharge = data.getInt("catapultCharge");
+			}
+			if (data.getBoolean("catapultRelease")) {
+				spiritweb.catapultReleaseRequested = true;
+			}
+			if (data.getBoolean("slingshot")) {
+				spiritweb.slingshotRequested = true;
+			}
+
+			// rope anchors
+			if (data.contains("ropePullAnchor")) {
+				spiritweb.ropePullAnchorBlock = BlockPos.of(data.getLong("ropePullAnchor"));
+			} else {
+				spiritweb.ropePullAnchorBlock = null;
+			}
+			spiritweb.ropePullAnchorEntity = data.contains("ropePullAnchorEntity") ? data.getInt("ropePullAnchorEntity") : -1;
+			if (data.contains("ropePushAnchor")) {
+				spiritweb.ropePushAnchorBlock = BlockPos.of(data.getLong("ropePushAnchor"));
+			} else {
+				spiritweb.ropePushAnchorBlock = null;
+			}
+			spiritweb.ropePushAnchorEntity = data.contains("ropePushAnchorEntity") ? data.getInt("ropePushAnchorEntity") : -1;
+			if (data.contains("ropePullStrength")) spiritweb.ropePullStrength = data.getInt("ropePullStrength");
+			if (data.contains("ropePushStrength")) spiritweb.ropePushStrength = data.getInt("ropePushStrength");
 		}));
 	}
 

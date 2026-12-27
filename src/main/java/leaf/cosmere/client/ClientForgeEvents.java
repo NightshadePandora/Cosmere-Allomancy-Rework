@@ -10,6 +10,7 @@ import leaf.cosmere.api.Activator;
 import leaf.cosmere.api.CosmereAPI;
 import leaf.cosmere.api.manifestation.Manifestation;
 import leaf.cosmere.client.gui.SpiritwebHud;
+import leaf.cosmere.client.gui.ManifestationStateRadialScreen;
 import leaf.cosmere.client.gui.SpiritwebMenu;
 import leaf.cosmere.client.gui.SpiritwebRegistry;
 import leaf.cosmere.common.Cosmere;

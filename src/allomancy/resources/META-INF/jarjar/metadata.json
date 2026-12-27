@@ -1,0 +1,16 @@
+{
+  "jars": [
+    {
+      "identifier": {
+        "group": "me.verdi_shade",
+        "artifact": "alternative_cosmere_hud"
+      },
+      "version": {
+        "range": "[0.10.2,)",
+        "artifactVersion": "0.10.2"
+      },
+      "path": "META-INF/jars/alternative_cosmere_hud-0.10.2-malatium.jar",
+      "isObfuscated": false
+    }
+  ]
+}

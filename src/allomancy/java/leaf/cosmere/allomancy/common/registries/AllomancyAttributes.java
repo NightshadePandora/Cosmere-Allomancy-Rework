@@ -22,7 +22,7 @@ public class AllomancyAttributes
 
 	public static final Map<Metals.MetalType, AttributeRegistryObject<Attribute>> ALLOMANCY_ATTRIBUTES =
 			Arrays.stream(EnumUtils.METAL_TYPES)
-					.filter(metalType -> metalType != Metals.MetalType.ATIUM && metalType.hasAssociatedManifestation())
+					.filter(metalType -> metalType != Metals.MetalType.ATIUM && (metalType.hasAssociatedManifestation() || metalType == Metals.MetalType.MALATIUM))
 					.collect(Collectors.toMap(
 							Function.identity(),
 							type ->

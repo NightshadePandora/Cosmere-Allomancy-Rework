@@ -39,6 +39,7 @@ public class Keybindings
 
 	public static KeyMapping MANIFESTATION_MODE_INCREASE;
 	public static KeyMapping MANIFESTATION_MODE_DECREASE;
+	public static KeyMapping MANIFESTATION_STATE_CYCLE;
 
 	public static KeyMapping ACTIVATE_POWER_SAVE;
 	public static KeyMapping SAVE_POWER_SAVE;
@@ -55,6 +56,7 @@ public class Keybindings
 
 		event.register(MANIFESTATION_MODE_INCREASE = new KeyMapping(KEY_MANIFESTATION_MODE_INCREASE, GLFW.GLFW_KEY_KP_ADD, KEYS_CATEGORY));
 		event.register(MANIFESTATION_MODE_DECREASE = new KeyMapping(KEY_MANIFESTATION_MODE_DECREASE, GLFW.GLFW_KEY_KP_SUBTRACT, KEYS_CATEGORY));
+		event.register(MANIFESTATION_STATE_CYCLE = new KeyMapping("key.cosmere.manifestation.state_cycle", GLFW.GLFW_MOUSE_BUTTON_3, KEYS_CATEGORY));
 
 		event.register(ACTIVATE_POWER_SAVE = new KeyMapping(KEY_ACTIVATE, GLFW.GLFW_KEY_R, KEYS_CATEGORY));
 		event.register(SAVE_POWER_SAVE = new KeyMapping(KEY_SAVE_ACTIVATOR, GLFW.GLFW_KEY_T, KEYS_CATEGORY));

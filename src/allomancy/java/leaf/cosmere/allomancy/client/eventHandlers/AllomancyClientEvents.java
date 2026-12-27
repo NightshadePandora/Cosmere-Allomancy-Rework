@@ -14,19 +14,25 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RecipesUpdatedEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = Allomancy.MODID, value = Dist.CLIENT)
 public class AllomancyClientEvents
 {
+	private static int hudRefreshTicks = 0;
+
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void onRecipesUpdated(final RecipesUpdatedEvent event)
 	{
@@ -66,5 +72,141 @@ public class AllomancyClientEvents
 	public static void onPlaySoundEvent(PlaySoundEvent event)
 	{
 		AllomancyTin.onSound(event);
+	}
+
+	@SubscribeEvent
+	public static void onClientLogin(ClientPlayerNetworkEvent.LoggingIn event)
+	{
+		scheduleHudRefresh(true);
+	}
+
+	@SubscribeEvent
+	public static void onClientRespawn(ClientPlayerNetworkEvent.Clone event)
+	{
+		scheduleHudRefresh(true);
+	}
+
+	@SubscribeEvent
+	public static void onClientTick(TickEvent.ClientTickEvent event)
+	{
+		if (event.phase != TickEvent.Phase.END) return;
+		if (hudRefreshTicks <= 0) return;
+		hudRefreshTicks--;
+		refreshHud(hudRefreshTicks == 0);
+	}
+
+	@SubscribeEvent
+	public static void onMouseScroll(InputEvent.MouseScrollingEvent event)
+	{
+		// HUD scroll priority fix: return early when alternate HUD control keybind is held
+		try {
+			Class<?> kb = Class.forName("me.verdi_shade.alternative_cosmere_hud.Keybindings");
+			java.lang.reflect.Field f = kb.getField("HUD_CONTROL");
+			Object key = f.get(null);
+			if (key instanceof net.minecraft.client.KeyMapping km && km.isDown()) return;
+		} catch (Throwable ignored) {}
+
+		final Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) return;
+		double delta = event.getScrollDelta();
+		if (delta == 0) return;
+		int step = net.minecraft.client.gui.screens.Screen.hasAltDown() ? 1 : 5;
+		int change = delta > 0 ? step : -step;
+
+		boolean handled = false;
+		if (AllomancyIronSteel.isRopePullHeldClient) {
+			AllomancyIronSteel.adjustRopeStrength(false, change);
+			mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Iron pull strength: " + AllomancyIronSteel.getRopeStrength(false) + "%"), true);
+			handled = true;
+		}
+		if (AllomancyIronSteel.isRopePushHeldClient) {
+			AllomancyIronSteel.adjustRopeStrength(true, change);
+			mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Steel push strength: " + AllomancyIronSteel.getRopeStrength(true) + "%"), true);
+			handled = true;
+		}
+
+		// Ported: flight/precision push strength scroll (Steel Flight state, not near-ground only for flight)
+		if (!handled) {
+			// simple: when steel push key held in steel flight state, adjust flight strength
+			try {
+				boolean pushHeld = leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_STEEL_PUSH.isDown();
+				boolean rightClickHeld = mc.options.keyUse.isDown();
+				if (pushHeld || rightClickHeld) {
+					leaf.cosmere.allomancy.common.manifestation.AllomancyIronSteel steel =
+						(leaf.cosmere.allomancy.common.manifestation.AllomancyIronSteel) leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(leaf.cosmere.api.Metals.MetalType.STEEL).get();
+					if (steel != null) {
+						boolean changed = false;
+						if (pushHeld) { AllomancyIronSteel.adjustFlightPushStrengthPct(change); changed = true; }
+						if (rightClickHeld && !AllomancyIronSteel.isRopePushHeldClient) { AllomancyIronSteel.adjustPrecisionPushStrengthPct(change); changed = true; }
+						if (changed) {
+							mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Steel push: Flight " + AllomancyIronSteel.getFlightPushStrengthPct() + "% | Precision " + AllomancyIronSteel.getPrecisionPushStrengthPct() + "%"), true);
+							net.minecraft.nbt.CompoundTag nbt = new net.minecraft.nbt.CompoundTag();
+							nbt.putBoolean("strengthOnly", true);
+							nbt.putInt("flightPushPct", AllomancyIronSteel.getFlightPushStrengthPct());
+							nbt.putInt("precisionPushPct", AllomancyIronSteel.getPrecisionPushStrengthPct());
+							Allomancy.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SyncPushPullMessage(nbt));
+							event.setCanceled(true);
+						}
+					}
+				}
+			} catch (Throwable ignored) {}
+			return;
+		}
+
+		if (handled) event.setCanceled(true);
+	}
+
+	private static void scheduleHudRefresh(boolean hardReset)
+	{
+		hudRefreshTicks = 60; // retry over 3 seconds; spiritweb sync can arrive after respawn
+		refreshHud(hardReset);
+	}
+
+	private static void refreshHud()
+	{
+		refreshHud(false);
+	}
+
+	private static void refreshHud(boolean hardReset)
+	{
+		try {
+			Class<?> c = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
+			if (hardReset) {
+				try { c.getMethod("setAllomancySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
+				try { c.getMethod("setFeruchemySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
+				tryResetHudField(c, "available_allomancy_group_num", 0);
+				tryResetHudField(c, "available_feruchemy_group_num", 0);
+				tryResetHudField(c, "allomancy_selected_pair", 0);
+				tryResetHudField(c, "feruchemy_selected_pair", 0);
+				tryResetHudField(c, "is_feruchemy", false);
+				tryResetHudIntArray(c, "all_groups_to_available_groups_allomancy");
+				tryResetHudIntArray(c, "available_groups_to_all_groups_allomancy");
+				tryResetHudIntArray(c, "all_groups_to_available_groups_feruchemy");
+				tryResetHudIntArray(c, "available_groups_to_all_groups_feruchemy");
+			}
+			c.getMethod("update_availability_arrays").invoke(null);
+			if (hardReset) c.getMethod("update_availability_arrays").invoke(null);
+		} catch (Throwable ignored) {
+			// optional HUD not present
+		}
+	}
+
+	private static void tryResetHudField(Class<?> c, String name, Object value)
+	{
+		try {
+			java.lang.reflect.Field f = c.getDeclaredField(name);
+			f.setAccessible(true);
+			f.set(null, value);
+		} catch (Throwable ignored) {}
+	}
+
+	private static void tryResetHudIntArray(Class<?> c, String name)
+	{
+		try {
+			java.lang.reflect.Field f = c.getDeclaredField(name);
+			f.setAccessible(true);
+			Object v = f.get(null);
+			if (v instanceof int[] arr) Arrays.fill(arr, 0);
+		} catch (Throwable ignored) {}
 	}
 }
