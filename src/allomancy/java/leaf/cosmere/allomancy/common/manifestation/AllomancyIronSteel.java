@@ -419,7 +419,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						if (nearest != null) {
 							Vec3 target = nearest.getCenter();
 							Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
-							if (moveDir.lengthSqr() > 1.0E-6) scored.add(new ScoredAnchor(nearest, null, 0.1, moveDir.normalize()));
+							if (moveDir.lengthSqr() > 1.0E-6) { double dot = moveDir.normalize().dot(intendedDir); if (dot > 0.05) scored.add(new ScoredAnchor(nearest, null, dot, moveDir.normalize())); }
 						}
 					}
 					scored.sort((a,b) -> Double.compare(b.score, a.score));
@@ -1147,9 +1147,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			sum += w[i];
 		}
 		if (sum < 1.0E-6) {
-			double eq = 1.0D / n;
-			for (int i = 0; i < n; i++) w[i] = eq;
-			return w;
+			// no anchors help intended direction; don't push blindly
+			return w; // all zeros
 		}
 		for (int i = 0; i < n; i++) w[i] /= sum;
 		// small residual correction passes
@@ -1210,7 +1209,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.8F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
@@ -1255,7 +1254,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.8F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
