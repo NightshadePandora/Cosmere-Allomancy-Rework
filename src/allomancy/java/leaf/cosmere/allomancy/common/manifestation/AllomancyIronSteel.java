@@ -1174,7 +1174,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private void pushpullBlocksWeighted(SpiritwebCapability data)
 	{
-		List<BlockPos> blocks = data.pullBlocks;
+		List<BlockPos> blocks = isPush ? data.pushBlocks : data.pullBlocks;
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
@@ -1186,44 +1186,38 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		List<BlockPos> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
 		for (BlockPos pos : blocks) {
-			if (pos.closerThan(living.blockPosition(), getRange(data))) {
-				Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
-				if (dir.lengthSqr() < 1.0E-6) continue;
-				valid.add(pos);
-				forces.add(dir.normalize());
-			}
+			Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
+			if (dir.lengthSqr() < 1.0E-6) continue;
+			valid.add(pos);
+			forces.add(dir.normalize());
 		}
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
-		Vec3 combined = Vec3.ZERO;
-		for (int i = 0; i < forces.size(); i++) {
-			combined = combined.add(forces.get(i).scale(ws[i]));
+
+		for (int i = 0; i < valid.size(); i++) {
+			double w = ws[i];
+			if (w <= 1.0E-4) continue;
+			Vec3 dir = forces.get(i);
+			double along = dir.dot(intended);
+			Vec3 side = dir.subtract(intended.scale(along));
+			Vec3 blended = intended.scale(Math.max(0.0D, along)).add(side.scale(0.35D));
+			if (blended.lengthSqr() < 1.0E-6) blended = dir;
+			blended = blended.normalize();
+
+			double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
+			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+			double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier * Math.max(0.15D, w * valid.size());
+			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
+			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+			living.stopRiding();
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.hurtMarked = true;
+			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
-		if (combined.lengthSqr() < 1.0E-6) return;
-		combined = combined.normalize();
-		// blend toward intended to keep movement controlled
-		double along = combined.dot(intended);
-		Vec3 side = combined.subtract(intended.scale(along));
-		combined = intended.scale(Math.max(0.15D, along)).add(side.scale(0.25D));
-		if (combined.lengthSqr() < 1.0E-6) return;
-		combined = combined.normalize();
-
-		// apply as a single controlled pull/push on the player
-		// Steel flight default notes (rework baseline): slingshot = Ctrl+fresh movement-key press near ground (state 1); sustained flight = anchor-weighted directional control; 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
-		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
-		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier;
-		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
-		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
-		living.hurtMarked = true;
-		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
-
 	private void pushpullEntitiesWeighted(SpiritwebCapability data)
 	{
-		List<Integer> entities = data.pullEntities;
+		List<Integer> entities = isPush ? data.pushEntities : data.pullEntities;
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
@@ -1237,7 +1231,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		for (int i = entities.size() - 1; i >= 0; i--) {
 			Entity targetEntity = living.level().getEntity(entities.get(i));
 			if (targetEntity == null) { entities.remove(i); continue; }
-			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), getRange(data))) continue;
 			Vec3 dir = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			valid.add(targetEntity);
@@ -1245,37 +1238,35 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
-		Vec3 combined = Vec3.ZERO;
-		for (int i = 0; i < forces.size(); i++) combined = combined.add(forces.get(i).scale(ws[i]));
-		if (combined.lengthSqr() < 1.0E-6) return;
-		combined = combined.normalize();
-		double along = combined.dot(intended);
-		Vec3 side = combined.subtract(intended.scale(along));
-		combined = intended.scale(Math.max(0.15D, along)).add(side.scale(0.25D));
-		if (combined.lengthSqr() < 1.0E-6) return;
-		combined = combined.normalize();
 
-		// move player toward weighted result
-		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
-		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier;
-		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
-		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
-		living.hurtMarked = true;
-		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+		for (int i = 0; i < valid.size(); i++) {
+			double w = ws[i];
+			if (w <= 1.0E-4) continue;
+			Vec3 dir = forces.get(i);
+			double along = dir.dot(intended);
+			Vec3 side = dir.subtract(intended.scale(along));
+			Vec3 blended = intended.scale(Math.max(0.0D, along)).add(side.scale(0.35D));
+			if (blended.lengthSqr() < 1.0E-6) blended = dir;
+			blended = blended.normalize();
 
-		// also affect small/entity targets lightly (preserve existing behavior spirit)
+			double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
+			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+			double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier * Math.max(0.15D, w * valid.size());
+			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
+			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+			living.stopRiding();
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.hurtMarked = true;
+			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+		}
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
 				itemEntity.playerTouch(player);
 			} else if (targetEntity instanceof LivingEntity le) {
-				moveEntityTowards(le, living.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
+				moveEntityTowards(le, living.blockPosition(), weight);
 			}
 		}
 	}
-
 	private void pushpullBlocks(SpiritwebCapability data)
 	{
 		List<BlockPos> blocks = isPush ? data.pushBlocks : data.pullBlocks;
