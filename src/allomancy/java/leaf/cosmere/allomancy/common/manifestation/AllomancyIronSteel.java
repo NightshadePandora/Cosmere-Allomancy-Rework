@@ -1166,12 +1166,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (combined.lengthSqr() < 1.0E-6) return;
 		combined = combined.normalize();
 
-		// apply as a single controlled pull on the player
-		double shortenFactor = 0.45;
+		// apply as a single controlled pull/push on the player
+		// Steel flight default notes (rework baseline): slingshot = Ctrl+fresh movement-key press near ground (state 1); sustained flight = anchor-weighted directional control; 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
+		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
+		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor;
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
@@ -1210,11 +1212,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		combined = combined.normalize();
 
 		// move player toward weighted result
-		double shortenFactor = 0.45;
+		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
+		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor;
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 
