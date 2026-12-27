@@ -301,8 +301,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		boolean steelJump = isPush && ctrlDown && jumpDown && steelFlight
 				&& IronSteelLinesThread.getInstance() != null
 				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
-		// Iron: Ctrl+Pull = charged catapult (hold to charge). Support both keybind and LMB.
-		boolean catapultCharging = !isPush && ctrlDown && (keyDown || attackDown);
+		// Iron: Ctrl+Pull keybind = charged catapult (hold to charge).
+		boolean catapultCharging = !isPush && ctrlDown && keyDown;
 		// Push keybind + sustained-flight = Drift.
 		boolean drift = isPush && steelFlight && keyDown && !ctrlDown;
 		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
@@ -341,7 +341,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
-		if (effectiveKeyDown && !suppressAssist && !catapultCharging)
+		if (effectiveKeyDown && !suppressAssist)
 		{
 			boolean hitEntity = false;
 			Entity entityHitResult = null;
@@ -748,6 +748,42 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (includeOther)
 		{
 			accum = accum.add(accumulateAnchorDirection(data, center, !pushSide));
+		}
+
+		// also consider rope anchors (catapult/rope control path)
+		BlockPos ropeBlock = pushSide ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
+		int ropeEntity = pushSide ? data.ropePushAnchorEntity : data.ropePullAnchorEntity;
+		if (ropeEntity != -1) {
+			Entity e = living.level().getEntity(ropeEntity);
+			if (e != null) {
+				Vec3 b = e.position().add(0, e.getBbHeight() * 0.5D, 0);
+				Vec3 diff = pushSide ? center.subtract(b) : b.subtract(center);
+				double d = diff.length();
+				if (d > 1.0E-4D) accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+			}
+		} else if (ropeBlock != null) {
+			Vec3 b = ropeBlock.getCenter();
+			Vec3 diff = pushSide ? center.subtract(b) : b.subtract(center);
+			double d = diff.length();
+			if (d > 1.0E-4D) accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+		}
+		if (includeOther) {
+			BlockPos ropeBlock2 = !pushSide ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
+			int ropeEntity2 = !pushSide ? data.ropePushAnchorEntity : data.ropePullAnchorEntity;
+			if (ropeEntity2 != -1) {
+				Entity e = living.level().getEntity(ropeEntity2);
+				if (e != null) {
+					Vec3 b = e.position().add(0, e.getBbHeight() * 0.5D, 0);
+					Vec3 diff = (!pushSide) ? center.subtract(b) : b.subtract(center);
+					double d = diff.length();
+					if (d > 1.0E-4D) accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+				}
+			} else if (ropeBlock2 != null) {
+				Vec3 b = ropeBlock2.getCenter();
+				Vec3 diff = (!pushSide) ? center.subtract(b) : b.subtract(center);
+				double d = diff.length();
+				if (d > 1.0E-4D) accum = accum.add(diff.normalize().scale(1.0D / Math.max(1.0D, d * 0.25D)));
+			}
 		}
 
 		return accum;
