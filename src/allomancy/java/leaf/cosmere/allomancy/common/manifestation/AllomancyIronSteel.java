@@ -320,7 +320,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean attackDown = mc.options.keyAttack.isDown();
 		final boolean useDown = mc.options.keyUse.isDown();
 		// Ctrl alone disables pulling/pushing for running/parkour (mapping).
-		boolean suppressAssist = ctrlDown && !keyDown && !attackDown && !useDown && !jumpDown;
+		boolean suppressAssist = ctrlDown; // ctrl disables sustained push/pull movement (slingshot/catapult handled separately)
 		// Steel: Ctrl+Jump = steel-jump (only when steel active in Steel Flight state and anchors exist).
 		boolean steelJump = isPush && ctrlDown && jumpDown && steelFlight
 				&& IronSteelLinesThread.getInstance() != null
@@ -366,7 +366,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
 		Vec3 intendedDir = ((!isPush && ironClimb) || (isPush && steelFlight)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
-		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !suppressAssist;
+		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
@@ -419,7 +419,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						if (nearest != null) {
 							Vec3 target = nearest.getCenter();
 							Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
-							if (moveDir.lengthSqr() > 1.0E-6) { double dot = moveDir.normalize().dot(intendedDir); if (dot > 0.05) scored.add(new ScoredAnchor(nearest, null, dot, moveDir.normalize())); }
+							if (moveDir.lengthSqr() > 1.0E-6) { double dot = moveDir.normalize().dot(intendedDir); if (dot > 0.20) scored.add(new ScoredAnchor(nearest, null, dot, moveDir.normalize())); }
 						}
 					}
 					scored.sort((a,b) -> Double.compare(b.score, a.score));

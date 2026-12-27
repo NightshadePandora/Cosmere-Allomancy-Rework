@@ -145,6 +145,7 @@ public class AllomancyClientEvents
 							nbt.putInt("flightPushPct", AllomancyIronSteel.getFlightPushStrengthPct());
 							nbt.putInt("precisionPushPct", AllomancyIronSteel.getPrecisionPushStrengthPct());
 							Allomancy.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SyncPushPullMessage(nbt));
+							Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetPushStrengthMessage(AllomancyIronSteel.getFlightPushStrengthPct(), AllomancyIronSteel.getPrecisionPushStrengthPct()));
 							event.setCanceled(true);
 						}
 					}
@@ -171,21 +172,8 @@ public class AllomancyClientEvents
 	{
 		try {
 			Class<?> c = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
-			if (hardReset) {
-				try { c.getMethod("setAllomancySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
-				try { c.getMethod("setFeruchemySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
-				tryResetHudField(c, "available_allomancy_group_num", 0);
-				tryResetHudField(c, "available_feruchemy_group_num", 0);
-				tryResetHudField(c, "allomancy_selected_pair", 0);
-				tryResetHudField(c, "feruchemy_selected_pair", 0);
-				tryResetHudField(c, "is_feruchemy", false);
-				tryResetHudIntArray(c, "all_groups_to_available_groups_allomancy");
-				tryResetHudIntArray(c, "available_groups_to_all_groups_allomancy");
-				tryResetHudIntArray(c, "all_groups_to_available_groups_feruchemy");
-				tryResetHudIntArray(c, "available_groups_to_all_groups_feruchemy");
-			}
+			// Avoid destructive array resets; they can leave the HUD in an invalid frozen state.
 			c.getMethod("update_availability_arrays").invoke(null);
-			if (hardReset) c.getMethod("update_availability_arrays").invoke(null);
 		} catch (Throwable ignored) {
 			// optional HUD not present
 		}

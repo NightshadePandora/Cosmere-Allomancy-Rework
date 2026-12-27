@@ -90,7 +90,8 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				if (d > range || d < 0.001) continue;
 				Vec3 toAnchor = anchor.subtract(sender.position());
 				double horiz = Math.sqrt(toAnchor.x * toAnchor.x + toAnchor.z * toAnchor.z);
-				if (horiz < 0.15 && Math.abs(toAnchor.y) < 0.5) continue;
+				// skip only anchors effectively inside player; allow underfoot anchors for slingshot
+				if (horiz < 0.05 && Math.abs(toAnchor.y) < 0.3) continue;
 				Vec3 moveDir = this.isPush ? origin.subtract(anchor) : anchor.subtract(origin);
 				if (moveDir.lengthSqr() < 1.0E-6) continue;
 				moveDir = moveDir.normalize();
@@ -104,7 +105,8 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				if (d > range || d < 0.001) continue;
 				Vec3 toAnchor = anchor.subtract(sender.position());
 				double horiz = Math.sqrt(toAnchor.x * toAnchor.x + toAnchor.z * toAnchor.z);
-				if (horiz < 0.15 && Math.abs(toAnchor.y) < 0.5) continue;
+				// skip only anchors effectively inside player; allow underfoot anchors for slingshot
+				if (horiz < 0.05 && Math.abs(toAnchor.y) < 0.3) continue;
 				Vec3 moveDir = this.isPush ? origin.subtract(anchor) : anchor.subtract(origin);
 				if (moveDir.lengthSqr() < 1.0E-6) continue;
 				moveDir = moveDir.normalize();
