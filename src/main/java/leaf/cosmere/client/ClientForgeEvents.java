@@ -241,7 +241,20 @@ public class ClientForgeEvents
 
 	private static Manifestation getActiveSelectedManifestation(leaf.cosmere.api.spiritweb.ISpiritweb spiritweb)
 	{
-		// Prefer Alternate HUD selection when present (HUD keeps its own selected metal)
+		Manifestation hudSelected = getHudSelectedManifestation();
+		if (hudSelected != null) {
+			// Sync spiritweb -> matches HUD selection so server-side/other systems agree
+			Manifestation current = spiritweb.getSelectedManifestation();
+			if (current != hudSelected) {
+				spiritweb.setSelectedManifestation(hudSelected);
+			}
+			return hudSelected;
+		}
+		return spiritweb.getSelectedManifestation();
+	}
+
+	private static Manifestation getHudSelectedManifestation()
+	{
 		try {
 			Class<?> hud = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
 			java.lang.reflect.Method m = hud.getMethod("getSelectedManifestation");
@@ -253,9 +266,8 @@ public class ClientForgeEvents
 			}
 		} catch (Throwable ignored) {
 		}
-		return spiritweb.getSelectedManifestation();
+		return null;
 	}
-
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void onRenderLevelLastEvent(final RenderLevelStageEvent event)
 	{
