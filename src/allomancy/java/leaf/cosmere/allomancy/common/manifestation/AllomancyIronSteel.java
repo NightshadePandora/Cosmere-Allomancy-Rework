@@ -278,6 +278,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Player player = mc.player;
 		Level level = mc.level;
 		if (player == null || level == null) return;
+		if (IronSteelLinesThread.getInstance() == null) {
+			IronSteelLinesThread.startThread();
+		}
 
 		final boolean ctrlDown = Screen.hasControlDown();
 		final boolean altDown = Screen.hasAltDown();
@@ -340,7 +343,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean hitEntity = false;
 			Entity entityHitResult = null;
 
-			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance().getClosestMetalObject();
+			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
 			BlockPos closestMetalObject = null;
 			if (closestMetalObjectVec3 != null)
 			{
@@ -417,7 +420,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		int ropeAnchorEntity = -1;
 		if ((ropePullHeld || ropePushHeld))
 		{
-			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance().getClosestMetalObject();
+			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
 			if (closestMetalObjectVec3 != null)
 			{
 				BlockPos bp = BlockPos.containing(closestMetalObjectVec3);
@@ -508,7 +511,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					.resultOrPartial(CosmereAPI.logger::error)
 					.ifPresent(inbt1 -> nbt.put(isPush ? "pushBlocks" : "pullBlocks", inbt1));
 			nbt.putIntArray(isPush ? "pushEntities" : "pullEntities", entities);
-			nbt.putInt("weight", IronSteelLinesThread.getInstance().getWeight());
+			nbt.putInt("weight", IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getWeight() : 0);
 			nbt.putBoolean("drift", drift);
 			nbt.putBoolean("brace", brace);
 			nbt.putBoolean("lock", lock);
