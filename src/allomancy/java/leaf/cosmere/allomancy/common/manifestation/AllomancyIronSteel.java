@@ -1178,7 +1178,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
-		if (intended.lengthSqr() < 1.0E-6) { pushpullBlocks(data); return; }
+		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
+		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 
@@ -1226,7 +1227,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
-		if (intended.lengthSqr() < 1.0E-6) { pushpullEntities(data); return; }
+		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
+		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 
