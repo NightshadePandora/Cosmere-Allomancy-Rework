@@ -76,6 +76,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	// client-side control state
 	private static int ironCatapultChargeTicks = 0;
+	public static int getIronCatapultChargeTicks() { return ironCatapultChargeTicks; }
 	private static int ironCatapultReleaseTicks = 0;
 	private static int ropePullStrengthClient = 100;
 	private static int ropePushStrengthClient = 100;

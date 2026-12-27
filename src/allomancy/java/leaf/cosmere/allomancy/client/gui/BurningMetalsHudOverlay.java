@@ -79,9 +79,12 @@ public class BurningMetalsHudOverlay implements IGuiOverlay
 					int color = (0xAA << 24) | (rv << 16) | (g << 8) | 50;
 					drawSlice(graphics, cx, cy, innerR, fillR, start + 0.03, end - 0.03, color);
 
-					// 16-step segmented charge bar (discrete, not smooth)
+					// 16-step segmented charge bar (catapult charge, discrete)
 					int steps = 16;
-					int filledSteps = Mth.clamp((int) Math.round(fill * steps), 0, steps);
+					int chargeTicks = leaf.cosmere.allomancy.common.manifestation.AllomancyIronSteel.getIronCatapultChargeTicks();
+					int chargeSteps = Mth.clamp((chargeTicks / 20) + (chargeTicks > 0 ? 1 : 0), 0, steps);
+					// show on iron slice (catapult is iron); steel shows 0
+					int filledSteps = (metal == Metals.MetalType.IRON) ? chargeSteps : 0;
 					double barStart = start + 0.06;
 					double barEnd = end - 0.06;
 					double segSpan = (barEnd - barStart) / steps;
