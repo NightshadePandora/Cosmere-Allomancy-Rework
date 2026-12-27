@@ -343,7 +343,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
 		Vec3 intendedDir = ((ironClimb && !isPush) || (steelFlight && isPush)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
-		boolean steelFlightControl = steelFlight && isPush && intendedDir.lengthSqr() > 1.0E-6 && (effectiveKeyDown || (mc.options.keyUse.isDown() && !ctrlDown));
+		boolean steelFlightControl = steelFlight && isPush && intendedDir.lengthSqr() > 1.0E-6 && !suppressAssist;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
