@@ -1181,14 +1181,19 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+		double maxRange = getRange(data);
 
 		List<BlockPos> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
 		for (BlockPos pos : blocks) {
+			if (!pos.closerThan(living.blockPosition(), maxRange)) continue;
 			Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
 			if (dir.lengthSqr() < 1.0E-6) continue;
+			dir = dir.normalize();
+			double dot = dir.dot(intended);
+			if (dot <= 0.05D) continue; // do not push off anchors that don't help intended direction
 			valid.add(pos);
-			forces.add(dir.normalize());
+			forces.add(dir);
 		}
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
@@ -1197,19 +1202,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
 			Vec3 dir = forces.get(i);
-			double along = dir.dot(intended);
-			Vec3 side = dir.subtract(intended.scale(along));
-			Vec3 blended = intended.scale(Math.max(0.0D, along)).add(side.scale(0.35D));
+			double along = Math.max(0.0D, dir.dot(intended));
+			// move in intended direction, using only the helpful component of this anchor
+			Vec3 blended = intended;
 			if (blended.lengthSqr() < 1.0E-6) blended = dir;
 			blended = blended.normalize();
 
-			double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
 			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier * Math.max(0.15D, w * valid.size());
+			double shortenFactor = (isPush ? 0.06D : 0.09D) * forceMultiplier * w * (0.6D + 0.4D * along);
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.8F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.65F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
@@ -1224,16 +1228,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+		double maxRange = getRange(data);
 
 		List<Entity> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
 		for (int i = entities.size() - 1; i >= 0; i--) {
 			Entity targetEntity = living.level().getEntity(entities.get(i));
 			if (targetEntity == null) { entities.remove(i); continue; }
+			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), maxRange)) continue;
 			Vec3 dir = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
 			if (dir.lengthSqr() < 1.0E-6) continue;
+			dir = dir.normalize();
+			double dot = dir.dot(intended);
+			if (dot <= 0.05D) continue;
 			valid.add(targetEntity);
-			forces.add(dir.normalize());
+			forces.add(dir);
 		}
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
@@ -1242,19 +1251,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
 			Vec3 dir = forces.get(i);
-			double along = dir.dot(intended);
-			Vec3 side = dir.subtract(intended.scale(along));
-			Vec3 blended = intended.scale(Math.max(0.0D, along)).add(side.scale(0.35D));
+			double along = Math.max(0.0D, dir.dot(intended));
+			// move in intended direction, using only the helpful component of this anchor
+			Vec3 blended = intended;
 			if (blended.lengthSqr() < 1.0E-6) blended = dir;
 			blended = blended.normalize();
 
-			double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
 			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier * Math.max(0.15D, w * valid.size());
+			double shortenFactor = (isPush ? 0.06D : 0.09D) * forceMultiplier * w * (0.6D + 0.4D * along);
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.8F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.65F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
