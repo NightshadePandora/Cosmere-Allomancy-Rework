@@ -293,14 +293,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean ironClimb = !isPush && state == 1;
 		final boolean steelFlight = isPush && state == 1;
 
+		final boolean attackDown = mc.options.keyAttack.isDown();
+		final boolean useDown = mc.options.keyUse.isDown();
 		// Ctrl alone disables pulling/pushing for running/parkour (mapping).
-		boolean suppressAssist = ctrlDown && !keyDown && !jumpDown;
+		boolean suppressAssist = ctrlDown && !keyDown && !attackDown && !useDown && !jumpDown;
 		// Steel: Ctrl+Jump = steel-jump (only when steel active in Steel Flight state and anchors exist).
 		boolean steelJump = isPush && ctrlDown && jumpDown && steelFlight
 				&& IronSteelLinesThread.getInstance() != null
 				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
-		// Iron: Ctrl+Pull = charged catapult (hold to charge).
-		boolean catapultCharging = !isPush && ctrlDown && keyDown;
+		// Iron: Ctrl+Pull = charged catapult (hold to charge). Support both keybind and LMB.
+		boolean catapultCharging = !isPush && ctrlDown && (keyDown || attackDown);
 		// Push keybind + sustained-flight = Drift.
 		boolean drift = isPush && steelFlight && keyDown && !ctrlDown;
 		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
@@ -413,8 +415,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// Rope mapping: Iron LMB = rope-pull, Steel RMB = rope-push.
-		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown();
-		boolean ropePushHeld = isPush && mc.options.keyUse.isDown();
+		// Ctrl disables pull/push; Ctrl+LMB on iron is catapult (handled separately).
+		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
+		boolean ropePushHeld = isPush && mc.options.keyUse.isDown() && !ctrlDown;
 		isRopePullHeldClient = ropePullHeld;
 		isRopePushHeldClient = ropePushHeld;
 		BlockPos ropeAnchorBlock = null;
@@ -453,25 +456,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// charged catapult: accumulate/release via local timer
 		boolean movementPressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown();
+		boolean catapultInputDown = catapultCharging;
 		if (ironCatapultChargeTicks > 0 && movementPressed)
 		{
 			ironCatapultChargeTicks = 0;
 			ironCatapultReleaseTicks = 0;
 			hasChanged = true;
 		}
-		else if (catapultCharging)
+		else if (catapultInputDown)
 		{
 			ironCatapultChargeTicks++;
 			player.displayClientMessage(Component.literal("Catapult charge: " + Math.min(16, (ironCatapultChargeTicks / 20) + 1) + "/16"), true);
 			spawnIronCatapultPreview(mc, player);
 			hasChanged = true;
 		}
-		else if (ironCatapultChargeTicks > 0 && keyDown)
-		{
-			player.displayClientMessage(Component.literal("Catapult charge (held): " + Math.min(16, (ironCatapultChargeTicks / 20) + 1) + "/16"), true);
-			spawnIronCatapultPreview(mc, player);
-		}
-		else if (ironCatapultChargeTicks > 0 && !keyDown)
+		else if (ironCatapultChargeTicks > 0)
 		{
 			ironCatapultReleaseTicks = ironCatapultChargeTicks;
 			ironCatapultChargeTicks = 0;
@@ -832,6 +831,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		List<BlockPos> blocks = isPush ? data.pushBlocks : data.pullBlocks;
 		List<Integer> entities = isPush ? data.pushEntities : data.pullEntities;
 		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
+		final boolean hasRopeAnchor = data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1 || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
 
 		if (!blocks.isEmpty())
 		{
@@ -843,7 +843,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
-		if (hasAnchors && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
+		if ((hasAnchors || hasRopeAnchor) && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
 		{
 			applyStateMovementBase(data, player);
 		}
