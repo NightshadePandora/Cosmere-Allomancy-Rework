@@ -410,6 +410,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
+					if (scored.isEmpty() && !scanResult.foundBlocks.isEmpty()) {
+						BlockPos nearest = null; double bestD = Double.MAX_VALUE;
+						for (BlockPos pos : scanResult.foundBlocks) {
+							double d = pos.getCenter().distanceToSqr(origin);
+							if (d < bestD) { bestD = d; nearest = pos; }
+						}
+						if (nearest != null) {
+							Vec3 target = nearest.getCenter();
+							Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
+							if (moveDir.lengthSqr() > 1.0E-6) scored.add(new ScoredAnchor(nearest, null, 0.1, moveDir.normalize()));
+						}
+					}
 					scored.sort((a,b) -> Double.compare(b.score, a.score));
 					List<BlockPos> newBlocks = new ArrayList<>();
 					List<Integer> newEntities = new ArrayList<>();
@@ -1197,14 +1209,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// apply as a single controlled pull/push on the player
 		// Steel flight default notes (rework baseline): slingshot = Ctrl+fresh movement-key press near ground (state 1); sustained flight = anchor-weighted directional control; 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
-		if (living.tickCount % 20 == 0) CosmereAPI.logger.info("[AllomancyDebug] srv weighted anchors=" + valid.size() + " intended=" + intended + " combined=" + combined + " isPush=" + isPush);
 		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
 		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
 		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier;
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
@@ -1249,7 +1260,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 2.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 
