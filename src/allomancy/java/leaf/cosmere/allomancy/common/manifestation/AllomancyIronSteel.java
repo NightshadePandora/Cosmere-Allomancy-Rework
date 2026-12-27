@@ -1098,8 +1098,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private Vec3 computeClientIntendedDirection(Player player)
 	{
 		if (!(player instanceof net.minecraft.client.player.LocalPlayer lp)) return Vec3.ZERO;
-		Vec3 look = player.getLookAngle();
-		Vec3 flatForward = new Vec3(look.x, 0.0, look.z);
+		// Relative to player body yaw (not camera/look pitch).
+		float yaw = player.yBodyRot;
+		Vec3 flatForward = Vec3.directionFromRotation(0.0F, yaw);
+		flatForward = new Vec3(flatForward.x, 0.0, flatForward.z);
 		if (flatForward.lengthSqr() < 1.0E-6) {
 			flatForward = Vec3.directionFromRotation(0.0F, player.getYRot());
 		}
