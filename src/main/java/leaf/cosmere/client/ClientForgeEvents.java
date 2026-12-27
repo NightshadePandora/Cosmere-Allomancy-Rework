@@ -40,6 +40,61 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = Cosmere.MODID, value = Dist.CLIENT)
 public class ClientForgeEvents
 {
+	private static int stateCyclePressTicks = -1;
+	private static boolean stateCycleRadialOpened = false;
+
+	@SubscribeEvent
+	public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event)
+	{
+		if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+		final Minecraft mc = Minecraft.getInstance();
+		final LocalPlayer player = mc.player;
+		if (player == null) return;
+		if (mc.screen instanceof ManifestationStateRadialScreen) return;
+		if (mc.screen != null) {
+			stateCyclePressTicks = -1;
+			stateCycleRadialOpened = false;
+			return;
+		}
+
+		boolean down = Keybindings.MANIFESTATION_STATE_CYCLE.isDown();
+		if (!down) {
+			long window = mc.getWindow().getWindow();
+			down = org.lwjgl.glfw.GLFW.glfwGetMouseButton(window, org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_3) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+		}
+
+		if (down) {
+			if (stateCyclePressTicks < 0) stateCyclePressTicks = 0;
+			stateCyclePressTicks++;
+			if (!stateCycleRadialOpened && stateCyclePressTicks >= 6) {
+				SpiritwebCapability.get(player).ifPresent(spiritweb -> {
+					Manifestation selected = spiritweb.getSelectedManifestation();
+					if (selected != null && selected.getMaxState() > 1) {
+						mc.setScreen(new ManifestationStateRadialScreen(selected));
+						stateCycleRadialOpened = true;
+					}
+				});
+			}
+		} else {
+			if (stateCyclePressTicks >= 0 && !stateCycleRadialOpened) {
+				SpiritwebCapability.get(player).ifPresent(spiritweb -> {
+					Manifestation selected = spiritweb.getSelectedManifestation();
+					if (selected == null || selected.getMaxState() <= 1) {
+						player.displayClientMessage(Component.literal("No stateable manifestation selected"), true);
+						return;
+					}
+					int next = spiritweb.getState(selected) + 1;
+					if (next >= selected.getMaxState()) next = 0;
+					if (next == 2) next = 0; // mist flight disabled/gated
+					Cosmere.packetHandler().sendToServer(new ChangeManifestationStateMessage(selected, next));
+					spiritweb.setState(selected, next);
+					player.displayClientMessage(Component.literal(selected.getStateName(next)), true);
+				});
+			}
+			stateCyclePressTicks = -1;
+			stateCycleRadialOpened = false;
+		}
+	}
 
 	@SubscribeEvent
 	public static void handleScroll(MouseScrollingEvent event)

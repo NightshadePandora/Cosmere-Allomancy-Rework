@@ -695,9 +695,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 dir = diff.normalize();
 
 		double strengthFactor = strengthPct / 100.0D;
-		double base = (isPush ? 0.18D : 0.22D) * strengthFactor;
+		double base = (isPush ? 0.22D : 0.35D) * strengthFactor;
 		base *= (1.0D + Math.min(2.0D, getStrength(data, false) * 0.05D));
 		base *= getSteelMovementWeightFactor(player);
+		// Iron Climb: slightly stronger rope assist for actual climbing feel
+		if (!isPush && data.getState(this) == 1) {
+			base *= 1.25D;
+		}
 
 		Vec3 vel = player.getDeltaMovement();
 
