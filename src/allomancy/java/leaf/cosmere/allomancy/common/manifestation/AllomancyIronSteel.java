@@ -594,13 +594,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			wasMoveKeyDownClient = movePressed;
 			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -1.5, 0.0));
 			if (ctrlDown && freshPress && nearGround && level.getGameTime() - lastSlingshotTick > 10L) {
-				Vec3 look = player.getLookAngle();
-				Vec3 dir = new Vec3(look.x, 0, look.z);
-				if (mc.options.keyJump.isDown()) dir = dir.add(0, 1, 0);
+				Vec3 dir = computeClientIntendedDirection(player);
 				if (dir.lengthSqr() > 1.0E-6) {
 					dir = dir.normalize();
 					lastSlingshotTick = level.getGameTime();
-					double burst = 0.9 * ((double) flightPushStrengthPct / 100.0);
+					double burst = 1.8 * ((double) flightPushStrengthPct / 100.0);
 					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
 				}
 			}
@@ -1209,11 +1207,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			blended = blended.normalize();
 
 			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.06D : 0.09D) * forceMultiplier * w * (0.6D + 0.4D * along);
+			double shortenFactor = (isPush ? 0.14D : 0.18D) * forceMultiplier * w * (0.6D + 0.4D * along);
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.65F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.1F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
@@ -1258,11 +1256,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			blended = blended.normalize();
 
 			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.06D : 0.09D) * forceMultiplier * w * (0.6D + 0.4D * along);
+			double shortenFactor = (isPush ? 0.14D : 0.18D) * forceMultiplier * w * (0.6D + 0.4D * along);
 			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
 			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 0.65F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.1F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
 			living.hurtMarked = true;
 			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 		}
