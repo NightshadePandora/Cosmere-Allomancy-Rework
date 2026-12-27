@@ -93,6 +93,9 @@ public class SpiritwebCapability implements ISpiritweb
 	public int ropePullStrength = 100;
 	public int ropePushStrength = 100;
 	public boolean ironTetherActive = false;
+	public double intendedDirX = 0;
+	public double intendedDirY = 0;
+	public double intendedDirZ = 0;
 
 	private CompoundTag nbt;
 

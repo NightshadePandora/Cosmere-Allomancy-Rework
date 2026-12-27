@@ -5,6 +5,7 @@
 package leaf.cosmere.allomancy.common.manifestation;
 
 import leaf.cosmere.allomancy.client.metalScanning.IronSteelLinesThread;
+import leaf.cosmere.allomancy.client.metalScanning.ScanResult;
 import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.config.AllomancyConfigs;
 import leaf.cosmere.allomancy.common.entities.CoinProjectile;
@@ -341,62 +342,126 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
+		Vec3 intendedDir = (ironClimb && !isPush) ? computeClientIntendedDirection(player) : Vec3.ZERO;
 		if (effectiveKeyDown && !suppressAssist)
 		{
-			boolean hitEntity = false;
-			Entity entityHitResult = null;
-
-			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
-			BlockPos closestMetalObject = null;
-			if (closestMetalObjectVec3 != null)
-			{
-				closestMetalObject = BlockPos.containing(closestMetalObjectVec3);
+			boolean didMovementSelection = false;
+			if (ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && IronSteelLinesThread.getInstance() != null) {
+				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
+				try {
+					List<ScoredAnchor> scored = new ArrayList<>();
+					double maxRange = getRange(cap);
+					double keepRange = maxRange * 0.9;
+					double applyRange = maxRange * 0.75;
+					Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+					for (BlockPos pos : scanResult.foundBlocks) {
+						Vec3 target = pos.getCenter();
+						double dist = target.distanceTo(origin);
+						boolean already = blocks.contains(pos);
+						double allowed = already ? keepRange : applyRange;
+						if (dist > allowed) continue;
+						Vec3 moveDir = target.subtract(origin); // pull
+						if (moveDir.lengthSqr() < 1.0E-6) continue;
+						moveDir = moveDir.normalize();
+						double dot = moveDir.dot(intendedDir);
+						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
+						double threshold = pureVertical ? 0.25 : 0.45;
+						if (dot < threshold) continue;
+						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
+					}
+					// entities
+					AABB box = player.getBoundingBox().inflate(maxRange);
+					for (Entity ent : level.getEntities(player, box, e -> !e.isSpectator())) {
+						if (!entityContainsMetal(ent)) continue;
+						Vec3 target = ent.position().add(0, ent.getBbHeight() * 0.5D, 0);
+						double dist = target.distanceTo(origin);
+						if (dist > keepRange) continue;
+						Vec3 moveDir = target.subtract(origin);
+						if (moveDir.lengthSqr() < 1.0E-6) continue;
+						moveDir = moveDir.normalize();
+						double dot = moveDir.dot(intendedDir);
+						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
+						double threshold = pureVertical ? 0.25 : 0.45;
+						if (dot < threshold) continue;
+						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
+					}
+					scored.sort((a,b) -> Double.compare(b.score, a.score));
+					List<BlockPos> newBlocks = new ArrayList<>();
+					List<Integer> newEntities = new ArrayList<>();
+					int max = 8;
+					for (ScoredAnchor a : scored) {
+						if (a.blockPos != null && newBlocks.size() < max) newBlocks.add(a.blockPos);
+						if (a.entityId != null && newEntities.size() < max) newEntities.add(a.entityId);
+						if (newBlocks.size() >= max && newEntities.size() >= max) break;
+					}
+					blocks.clear(); blocks.addAll(newBlocks);
+					entities.clear(); entities.addAll(newEntities);
+					hasChanged = true;
+					didMovementSelection = true;
+				} catch (Throwable t) {
+					// fallback to normal
+				} finally {
+					IronSteelLinesThread.getInstance().releaseScanResult();
+				}
 			}
 
-			if (closestMetalObject != null)
+			if (!didMovementSelection)
 			{
-				BlockState blockAtPos = level.getBlockState(closestMetalObject);
+				boolean hitEntity = false;
+				Entity entityHitResult = null;
 
-				if (blockAtPos.isAir())
+				Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
+				BlockPos closestMetalObject = null;
+				if (closestMetalObjectVec3 != null)
 				{
-					try
+					closestMetalObject = BlockPos.containing(closestMetalObjectVec3);
+				}
+
+				if (closestMetalObject != null)
+				{
+					BlockState blockAtPos = level.getBlockState(closestMetalObject);
+
+					if (blockAtPos.isAir())
 					{
-						AABB aabb = new AABB(closestMetalObject);
-						Entity firstMetalEntity = null;
-						for (Entity ent : level.getEntities(player, aabb, potentialEntityHit -> !potentialEntityHit.isSpectator()))
+						try
 						{
-							if (entityContainsMetal(ent))
+							AABB aabb = new AABB(closestMetalObject);
+							Entity firstMetalEntity = null;
+							for (Entity ent : level.getEntities(player, aabb, potentialEntityHit -> !potentialEntityHit.isSpectator()))
 							{
-								firstMetalEntity = ent;
-								break;
+								if (entityContainsMetal(ent))
+								{
+									firstMetalEntity = ent;
+									break;
+								}
+							}
+							hitEntity = firstMetalEntity != null && entityContainsMetal(firstMetalEntity);
+							if (hitEntity)
+							{
+								entityHitResult = firstMetalEntity;
 							}
 						}
-						hitEntity = firstMetalEntity != null && entityContainsMetal(firstMetalEntity);
-						if (hitEntity)
+						catch (Exception e)
 						{
-							entityHitResult = firstMetalEntity;
+							e.printStackTrace();
+							hitEntity = false;
 						}
 					}
-					catch (Exception e)
-					{
-						e.printStackTrace();
-						hitEntity = false;
-					}
-				}
 
-				if (hitEntity)
-				{
-					hasChanged = trackValidEntity(data, entityHitResult);
-				}
-				else
-				{
-					blocks.add(closestMetalObject);
-
-					if (blocks.size() > 5)
+					if (hitEntity)
 					{
-						blocks.remove(0);
+						hasChanged = trackValidEntity(data, entityHitResult);
 					}
-					hasChanged = true;
+					else
+					{
+						blocks.add(closestMetalObject);
+
+						if (blocks.size() > 5)
+						{
+							blocks.remove(0);
+						}
+						hasChanged = true;
+					}
 				}
 			}
 		}
@@ -413,7 +478,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				hasChanged = true;
 			}
 		}
-
 		// Rope mapping: Iron LMB = rope-pull, Steel RMB = rope-push.
 		// Ctrl disables pull/push; Ctrl+LMB on iron is catapult (handled separately).
 		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
@@ -507,6 +571,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
+			if (!isPush && ironClimb) {
+				Vec3 intendedDirSend = computeClientIntendedDirection(player);
+				if (intendedDirSend.lengthSqr() > 1.0E-6) {
+					nbt.putDouble("intendedDirX", intendedDirSend.x);
+					nbt.putDouble("intendedDirY", intendedDirSend.y);
+					nbt.putDouble("intendedDirZ", intendedDirSend.z);
+				}
+			}
 			CodecHelper.BlockPosListCodec.encodeStart(NbtOps.INSTANCE, blocks)
 					.resultOrPartial(CosmereAPI.logger::error)
 					.ifPresent(inbt1 -> nbt.put(isPush ? "pushBlocks" : "pullBlocks", inbt1));
@@ -871,11 +943,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		if (!blocks.isEmpty())
 		{
-			pushpullBlocks(data);
+			if (!isPush && data.getState(this) == 1 && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
+			else pushpullBlocks(data);
 		}
 		if (!entities.isEmpty())
 		{
-			pushpullEntities(data);
+			if (!isPush && data.getState(this) == 1 && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
+			else pushpullEntities(data);
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
@@ -973,6 +1047,179 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		{
 			//doesn't really work, because entity may not be pushing anymore and so this wont get hit.
 			player.fallDistance = Math.min(player.fallDistance, 1);
+		}
+	}
+
+	@OnlyIn(Dist.CLIENT)
+	private Vec3 computeClientIntendedDirection(Player player)
+	{
+		if (!(player instanceof net.minecraft.client.player.LocalPlayer lp)) return Vec3.ZERO;
+		Vec3 look = player.getLookAngle();
+		Vec3 flatForward = new Vec3(look.x, 0.0, look.z);
+		if (flatForward.lengthSqr() < 1.0E-6) {
+			flatForward = Vec3.directionFromRotation(0.0F, player.getYRot());
+		}
+		flatForward = flatForward.normalize();
+		Vec3 flatRight = new Vec3(-flatForward.z, 0.0, flatForward.x);
+
+		Vec3 dir = Vec3.ZERO;
+		if (lp.input.up && !lp.input.down) dir = dir.add(flatForward);
+		if (lp.input.down && !lp.input.up) dir = dir.add(flatForward.scale(-1.0));
+		if (lp.input.left && !lp.input.right) dir = dir.add(flatRight.scale(-1.0));
+		if (lp.input.right && !lp.input.left) dir = dir.add(flatRight);
+		if (lp.input.jumping && !lp.input.shiftKeyDown) dir = dir.add(new Vec3(0.0, 1.0, 0.0));
+		if (lp.input.shiftKeyDown && !lp.input.jumping) dir = dir.add(new Vec3(0.0, -1.0, 0.0));
+		return dir.lengthSqr() > 1.0E-6 ? dir.normalize() : Vec3.ZERO;
+	}
+
+	private static class ScoredAnchor {
+		final BlockPos blockPos;
+		final Integer entityId;
+		final double score;
+		final Vec3 moveDir;
+		ScoredAnchor(BlockPos blockPos, Integer entityId, double score, Vec3 moveDir) {
+			this.blockPos = blockPos; this.entityId = entityId; this.score = score; this.moveDir = moveDir;
+		}
+	}
+
+	private double[] solveAnchorWeights(List<Vec3> forces, Vec3 intended)
+	{
+		int n = forces.size();
+		double[] w = new double[n];
+		if (n == 0) return w;
+		Vec3 intendedN = intended.lengthSqr() > 1.0E-6 ? intended.normalize() : Vec3.ZERO;
+		if (intendedN.lengthSqr() < 1.0E-6) {
+			double eq = 1.0D / n;
+			for (int i = 0; i < n; i++) w[i] = eq;
+			return w;
+		}
+		// initial weights by alignment
+		double sum = 0;
+		for (int i = 0; i < n; i++) {
+			double d = forces.get(i).normalize().dot(intendedN);
+			w[i] = Math.max(0.0D, d);
+			sum += w[i];
+		}
+		if (sum < 1.0E-6) {
+			double eq = 1.0D / n;
+			for (int i = 0; i < n; i++) w[i] = eq;
+			return w;
+		}
+		for (int i = 0; i < n; i++) w[i] /= sum;
+		// small residual correction passes
+		for (int iter = 0; iter < 4; iter++) {
+			Vec3 approx = Vec3.ZERO;
+			for (int i = 0; i < n; i++) approx = approx.add(forces.get(i).normalize().scale(w[i]));
+			if (approx.lengthSqr() < 1.0E-8) break;
+			Vec3 approxN = approx.normalize();
+			Vec3 residual = intendedN.subtract(approxN.scale(intendedN.dot(approxN)));
+			if (residual.lengthSqr() < 1.0E-6) break;
+			double adjSum = 0;
+			for (int i = 0; i < n; i++) {
+				double adj = forces.get(i).normalize().dot(residual);
+				w[i] = Math.max(0.0D, w[i] + adj * 0.5D);
+				adjSum += w[i];
+			}
+			if (adjSum < 1.0E-6) break;
+			for (int i = 0; i < n; i++) w[i] /= adjSum;
+		}
+		return w;
+	}
+
+	private void pushpullBlocksWeighted(SpiritwebCapability data)
+	{
+		List<BlockPos> blocks = data.pullBlocks;
+		int weight = data.pushPullWeight;
+		final LivingEntity living = data.getLiving();
+		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+		if (intended.lengthSqr() < 1.0E-6) { pushpullBlocks(data); return; }
+		intended = intended.normalize();
+		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+
+		List<BlockPos> valid = new ArrayList<>();
+		List<Vec3> forces = new ArrayList<>();
+		for (BlockPos pos : blocks) {
+			if (pos.closerThan(living.blockPosition(), getRange(data))) {
+				Vec3 dir = pos.getCenter().subtract(center);
+				if (dir.lengthSqr() < 1.0E-6) continue;
+				valid.add(pos);
+				forces.add(dir.normalize());
+			}
+		}
+		if (valid.isEmpty() || forces.isEmpty()) return;
+		double[] ws = solveAnchorWeights(forces, intended);
+		Vec3 combined = Vec3.ZERO;
+		for (int i = 0; i < forces.size(); i++) {
+			combined = combined.add(forces.get(i).scale(ws[i]));
+		}
+		if (combined.lengthSqr() < 1.0E-6) return;
+		combined = combined.normalize();
+		// blend toward intended to keep movement controlled
+		double along = combined.dot(intended);
+		Vec3 side = combined.subtract(intended.scale(along));
+		combined = intended.scale(Math.max(0.15D, along)).add(side.scale(0.25D));
+		if (combined.lengthSqr() < 1.0E-6) return;
+		combined = combined.normalize();
+
+		// apply as a single controlled pull on the player
+		double shortenFactor = 0.45;
+		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		living.stopRiding();
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.hurtMarked = true;
+		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+	}
+
+	private void pushpullEntitiesWeighted(SpiritwebCapability data)
+	{
+		List<Integer> entities = data.pullEntities;
+		int weight = data.pushPullWeight;
+		final LivingEntity living = data.getLiving();
+		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+		if (intended.lengthSqr() < 1.0E-6) { pushpullEntities(data); return; }
+		intended = intended.normalize();
+		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
+
+		List<Entity> valid = new ArrayList<>();
+		List<Vec3> forces = new ArrayList<>();
+		for (int i = entities.size() - 1; i >= 0; i--) {
+			Entity targetEntity = living.level().getEntity(entities.get(i));
+			if (targetEntity == null) { entities.remove(i); continue; }
+			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), getRange(data))) continue;
+			Vec3 dir = targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
+			if (dir.lengthSqr() < 1.0E-6) continue;
+			valid.add(targetEntity);
+			forces.add(dir.normalize());
+		}
+		if (valid.isEmpty() || forces.isEmpty()) return;
+		double[] ws = solveAnchorWeights(forces, intended);
+		Vec3 combined = Vec3.ZERO;
+		for (int i = 0; i < forces.size(); i++) combined = combined.add(forces.get(i).scale(ws[i]));
+		if (combined.lengthSqr() < 1.0E-6) return;
+		combined = combined.normalize();
+		double along = combined.dot(intended);
+		Vec3 side = combined.subtract(intended.scale(along));
+		combined = intended.scale(Math.max(0.15D, along)).add(side.scale(0.25D));
+		if (combined.lengthSqr() < 1.0E-6) return;
+		combined = combined.normalize();
+
+		// move player toward weighted result
+		double shortenFactor = 0.45;
+		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		living.stopRiding();
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.hurtMarked = true;
+		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+
+		// also affect small/entity targets lightly (preserve existing behavior spirit)
+		for (Entity targetEntity : valid) {
+			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
+				itemEntity.playerTouch(player);
+			} else if (targetEntity instanceof LivingEntity le) {
+				moveEntityTowards(le, living.blockPosition(), weight);
+			}
 		}
 	}
 

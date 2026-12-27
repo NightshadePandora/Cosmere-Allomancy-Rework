@@ -130,6 +130,16 @@ public class SyncPushPullMessage implements ICosmerePacket
 			spiritweb.ropePushAnchorEntity = data.contains("ropePushAnchorEntity") ? data.getInt("ropePushAnchorEntity") : -1;
 			if (data.contains("ropePullStrength")) spiritweb.ropePullStrength = data.getInt("ropePullStrength");
 			if (data.contains("ropePushStrength")) spiritweb.ropePushStrength = data.getInt("ropePushStrength");
+
+			if (data.contains("intendedDirX")) {
+				spiritweb.intendedDirX = data.getDouble("intendedDirX");
+				spiritweb.intendedDirY = data.getDouble("intendedDirY");
+				spiritweb.intendedDirZ = data.getDouble("intendedDirZ");
+			} else {
+				spiritweb.intendedDirX = 0;
+				spiritweb.intendedDirY = 0;
+				spiritweb.intendedDirZ = 0;
+			}
 		}));
 	}
 
