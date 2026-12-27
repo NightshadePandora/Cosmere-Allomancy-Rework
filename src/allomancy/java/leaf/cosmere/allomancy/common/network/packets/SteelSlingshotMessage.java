@@ -118,9 +118,9 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			ArrayList<Cand> selected = new ArrayList<>();
 			for (Cand cand : all)
 			{
-				if (cand.align > 0.15 && selected.size() < 6) selected.add(cand);
+				if (cand.align > 0.0 && selected.size() < 6) selected.add(cand);
 			}
-			if (selected.isEmpty() && !all.isEmpty() && all.get(0).align > 0.15) selected.add(all.get(0));
+			if (selected.isEmpty() && !all.isEmpty() && all.get(0).align > -0.25) selected.add(all.get(0));
 			if (selected.isEmpty()) return;
 
 			ArrayList<Vec3> forces = new ArrayList<>();
@@ -135,20 +135,13 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			double[] w = solve(forces, intended);
 			Vec3 solved = Vec3.ZERO;
 			for (int i = 0; i < forces.size(); ++i) solved = solved.add(forces.get(i).scale(w[i]));
-			// Prefer intended direction; anchors are used to validate/weight feasibility, not to shove sideways.
-			Vec3 launchDir = intended;
-			if (solved.lengthSqr() > 1.0E-6) {
-				double along = solved.normalize().dot(intended);
-				if (along < 0) {
-					// no supportive anchors; don't fire a bogus slingshot
-					return;
-				}
-			}
-			launchDir = launchDir.normalize();
+			// Anchors validate availability; launch follows intended direction.
+			if (selected.isEmpty()) return;
+			Vec3 launchDir = intended.normalize();
 			double burst = this.burst;
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
-			if (launchDir.y > 0.2) y = Math.max(y, 0.35);
+			if (launchDir.y > 0.2) y = Math.max(y, 0.45);
 			sender.setDeltaMovement(v.x + launchDir.x * burst, y, v.z + launchDir.z * burst);
 			sender.hurtMarked = true;
 			sender.fallDistance = 0.0f;

@@ -196,7 +196,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private double getBurnMultiplier(SpiritwebCapability data) {
 		// Burning should feel like flaring but reduced strength; flaring is full strength.
-		return isFlaring((ISpiritweb) data) ? 1.0D : 0.65D;
+		return isFlaring((ISpiritweb) data) ? 1.0D : 0.75D;
 	}
 
 	public boolean isClimbFlightState(ISpiritweb data)
@@ -935,19 +935,15 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 motion = player.getDeltaMovement();
 		if (isPush)
 		{
-			double burnMult = getBurnMultiplier(data);
-			// Steel Flight base: preserve momentum and reduce gravity while airborne.
-			if (!isWithinGroundDistance(player, 1.5D))
+			// Steel Flight default notes: 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
+			boolean steelFlightState = data.getState(this) == 1;
+			if (steelFlightState && !isWithinGroundDistance(player, 1.5D))
 			{
-				player.setDeltaMovement(motion.x, motion.y + (0.02D * burnMult), motion.z);
+				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
+				player.setDeltaMovement(motion.x, motion.y + 0.02D, motion.z);
+				player.fallDistance = Math.min(player.fallDistance, 2.0F);
+				player.hurtMarked = true;
 			}
-			else
-			{
-				// near-surface: small sustain to allow launch/transition, no full hover
-				player.setDeltaMovement(motion.x, Math.max(motion.y, motion.y + (0.01D * burnMult)), motion.z);
-			}
-			player.fallDistance = Math.min(player.fallDistance, 2.0F);
-			player.hurtMarked = true;
 		}
 		else
 		{
@@ -1198,25 +1194,25 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
 
+		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+		Vec3 total = Vec3.ZERO;
+		double totalW = 0.0D;
 		for (int i = 0; i < valid.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
-			Vec3 dir = forces.get(i);
-			double along = Math.max(0.0D, dir.dot(intended));
-			// move in intended direction, using only the helpful component of this anchor
-			Vec3 blended = intended;
-			if (blended.lengthSqr() < 1.0E-6) blended = dir;
-			blended = blended.normalize();
-
-			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.14D : 0.18D) * forceMultiplier * w * (0.6D + 0.4D * along);
-			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
-			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.1F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
-			living.hurtMarked = true;
-			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+			double along = Math.max(0.0D, forces.get(i).dot(intended));
+			total = total.add(intended.scale(w * (0.6D + 0.4D * along)));
+			totalW += w;
 		}
+		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
+		Vec3 blended = total.normalize();
+		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
+		Vec3 add = living.getDeltaMovement().add(blended.scale(shortenFactor));
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		living.stopRiding();
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.hurtMarked = true;
+		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
 	private void pushpullEntitiesWeighted(SpiritwebCapability data)
 	{
@@ -1247,25 +1243,26 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (valid.isEmpty() || forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
 
+		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+		Vec3 total = Vec3.ZERO;
+		double totalW = 0.0D;
 		for (int i = 0; i < valid.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
-			Vec3 dir = forces.get(i);
-			double along = Math.max(0.0D, dir.dot(intended));
-			// move in intended direction, using only the helpful component of this anchor
-			Vec3 blended = intended;
-			if (blended.lengthSqr() < 1.0E-6) blended = dir;
-			blended = blended.normalize();
-
-			double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-			double shortenFactor = (isPush ? 0.14D : 0.18D) * forceMultiplier * w * (0.6D + 0.4D * along);
-			Vec3 add = living.getDeltaMovement().add(blended.multiply(shortenFactor, shortenFactor, shortenFactor));
-			double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-			living.stopRiding();
-			living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.1F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
-			living.hurtMarked = true;
-			if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+			double along = Math.max(0.0D, forces.get(i).dot(intended));
+			total = total.add(intended.scale(w * (0.6D + 0.4D * along)));
+			totalW += w;
 		}
+		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
+		Vec3 blended = total.normalize();
+		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
+		Vec3 add = living.getDeltaMovement().add(blended.scale(shortenFactor));
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		living.stopRiding();
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.hurtMarked = true;
+		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
 				itemEntity.playerTouch(player);
