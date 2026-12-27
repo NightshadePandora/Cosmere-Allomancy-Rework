@@ -342,11 +342,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
-		Vec3 intendedDir = (ironClimb && !isPush) ? computeClientIntendedDirection(player) : Vec3.ZERO;
-		if (effectiveKeyDown && !suppressAssist)
+		Vec3 intendedDir = ((ironClimb && !isPush) || (steelFlight && isPush)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
+		boolean steelFlightControl = steelFlight && isPush && intendedDir.lengthSqr() > 1.0E-6 && (effectiveKeyDown || (mc.options.keyUse.isDown() && !ctrlDown));
+		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
+		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
 			boolean didMovementSelection = false;
-			if (ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && IronSteelLinesThread.getInstance() != null) {
+			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
 				try {
 					List<ScoredAnchor> scored = new ArrayList<>();
@@ -360,7 +362,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						boolean already = blocks.contains(pos);
 						double allowed = already ? keepRange : applyRange;
 						if (dist > allowed) continue;
-						Vec3 moveDir = target.subtract(origin); // pull
+						Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
 						if (moveDir.lengthSqr() < 1.0E-6) continue;
 						moveDir = moveDir.normalize();
 						double dot = moveDir.dot(intendedDir);
@@ -376,7 +378,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						Vec3 target = ent.position().add(0, ent.getBbHeight() * 0.5D, 0);
 						double dist = target.distanceTo(origin);
 						if (dist > keepRange) continue;
-						Vec3 moveDir = target.subtract(origin);
+						Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
 						if (moveDir.lengthSqr() < 1.0E-6) continue;
 						moveDir = moveDir.normalize();
 						double dot = moveDir.dot(intendedDir);
@@ -394,10 +396,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						if (a.entityId != null && newEntities.size() < max) newEntities.add(a.entityId);
 						if (newBlocks.size() >= max && newEntities.size() >= max) break;
 					}
-					blocks.clear(); blocks.addAll(newBlocks);
-					entities.clear(); entities.addAll(newEntities);
-					hasChanged = true;
-					didMovementSelection = true;
+					if (!newBlocks.isEmpty() || !newEntities.isEmpty()) {
+						blocks.clear(); blocks.addAll(newBlocks);
+						entities.clear(); entities.addAll(newEntities);
+						hasChanged = true;
+						didMovementSelection = true;
+					}
+					// if nothing matched intended direction, fall back to normal closest-target selection
 				} catch (Throwable t) {
 					// fallback to normal
 				} finally {
@@ -553,7 +558,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean freshPress = movePressed && !wasMoveKeyDownClient;
 			wasMoveKeyDownClient = movePressed;
 			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -1.5, 0.0));
-			if (freshPress && nearGround && level.getGameTime() - lastSlingshotTick > 10L) {
+			if (ctrlDown && freshPress && nearGround && level.getGameTime() - lastSlingshotTick > 10L) {
 				Vec3 look = player.getLookAngle();
 				Vec3 dir = new Vec3(look.x, 0, look.z);
 				if (mc.options.keyJump.isDown()) dir = dir.add(0, 1, 0);
@@ -571,7 +576,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
-			if (!isPush && ironClimb) {
+			if ((!isPush && ironClimb) || (isPush && steelFlight)) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
 				if (intendedDirSend.lengthSqr() > 1.0E-6) {
 					nbt.putDouble("intendedDirX", intendedDirSend.x);
@@ -943,12 +948,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		if (!blocks.isEmpty())
 		{
-			if (!isPush && data.getState(this) == 1 && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
 			else pushpullBlocks(data);
 		}
 		if (!entities.isEmpty())
 		{
-			if (!isPush && data.getState(this) == 1 && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
 			else pushpullEntities(data);
 		}
 
@@ -1140,7 +1145,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		List<Vec3> forces = new ArrayList<>();
 		for (BlockPos pos : blocks) {
 			if (pos.closerThan(living.blockPosition(), getRange(data))) {
-				Vec3 dir = pos.getCenter().subtract(center);
+				Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
 				if (dir.lengthSqr() < 1.0E-6) continue;
 				valid.add(pos);
 				forces.add(dir.normalize());
@@ -1187,7 +1192,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Entity targetEntity = living.level().getEntity(entities.get(i));
 			if (targetEntity == null) { entities.remove(i); continue; }
 			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), getRange(data))) continue;
-			Vec3 dir = targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
+			Vec3 dir = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			valid.add(targetEntity);
 			forces.add(dir.normalize());
