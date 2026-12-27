@@ -92,6 +92,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private long lastSlingshotTick = -999L;
 	private static int flightPushStrengthPct = 100;
 	private static int precisionPushStrengthPct = 100;
+	private static final java.util.Map<java.util.UUID, Integer> serverFlightPushStrengthPct = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Map<java.util.UUID, Integer> serverPrecisionPushStrengthPct = new java.util.concurrent.ConcurrentHashMap<>();
 	public static volatile boolean lastFlightModeActive = false;
 	public static volatile boolean lastSteelPushActive = false;
 	private static final UUID STEEL_FLIGHT_GRAVITY_UUID = UUID.fromString("7f2e5a8a-2f6c-4d6a-9c1b-4d9f0b4b8a11");
@@ -175,6 +177,27 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	public static int getPrecisionPushStrengthPct() { return precisionPushStrengthPct; }
 	public static void adjustFlightPushStrengthPct(int delta) { flightPushStrengthPct = Mth.clamp(flightPushStrengthPct + delta, 5, 100); }
 	public static void adjustPrecisionPushStrengthPct(int delta) { precisionPushStrengthPct = Mth.clamp(precisionPushStrengthPct + delta, 5, 100); }
+
+	public static void setServerPushStrengthPct(java.util.UUID id, int flightPct, int precisionPct) {
+		serverFlightPushStrengthPct.put(id, Mth.clamp(flightPct, 5, 100));
+		serverPrecisionPushStrengthPct.put(id, Mth.clamp(precisionPct, 5, 100));
+	}
+	public static int getServerFlightPushStrengthPct(java.util.UUID id) {
+		return serverFlightPushStrengthPct.getOrDefault(id, 100);
+	}
+	public static int getServerPrecisionPushStrengthPct(java.util.UUID id) {
+		return serverPrecisionPushStrengthPct.getOrDefault(id, 100);
+	}
+
+	private double getPushStrengthMultiplierFor(SpiritwebCapability data) {
+		int pct = getMode(data) == 1 ? getServerFlightPushStrengthPct(data.getLiving().getUUID()) : getServerPrecisionPushStrengthPct(data.getLiving().getUUID());
+		return Mth.clamp(pct, 5, 100) / 100.0D;
+	}
+
+	private double getBurnMultiplier(SpiritwebCapability data) {
+		// Burning should feel like flaring but reduced strength; flaring is full strength.
+		return isFlaring((ISpiritweb) data) ? 1.0D : 0.65D;
+	}
 
 	public boolean isClimbFlightState(ISpiritweb data)
 	{
@@ -565,7 +588,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				if (dir.lengthSqr() > 1.0E-6) {
 					dir = dir.normalize();
 					lastSlingshotTick = level.getGameTime();
-					double burst = 1.8 * ((double) flightPushStrengthPct / 100.0);
+					double burst = 0.9 * ((double) flightPushStrengthPct / 100.0);
 					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
 				}
 			}
@@ -902,15 +925,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 motion = player.getDeltaMovement();
 		if (isPush)
 		{
+			double burnMult = getBurnMultiplier(data);
 			// Steel Flight base: preserve momentum and reduce gravity while airborne.
 			if (!isWithinGroundDistance(player, 1.5D))
 			{
-				player.setDeltaMovement(motion.x, motion.y + 0.02D, motion.z);
+				player.setDeltaMovement(motion.x, motion.y + (0.02D * burnMult), motion.z);
 			}
 			else
 			{
 				// near-surface: small sustain to allow launch/transition, no full hover
-				player.setDeltaMovement(motion.x, Math.max(motion.y, motion.y + 0.01D), motion.z);
+				player.setDeltaMovement(motion.x, Math.max(motion.y, motion.y + (0.01D * burnMult)), motion.z);
 			}
 			player.fallDistance = Math.min(player.fallDistance, 2.0F);
 			player.hurtMarked = true;
@@ -987,14 +1011,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						}
 						else
 						{
-							moveEntityTowards(itemEntity, dataLiving.blockPosition(), weight);
+							moveEntityTowards(itemEntity, dataLiving.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
 						}
 					}
 					//affect both entities
 					else if (targetEntity instanceof LivingEntity livingEntity)
 					{
-						moveEntityTowards(livingEntity, dataLiving.blockPosition(), weight);
-						moveEntityTowards(dataLiving, livingEntity.blockPosition(), weight);
+						moveEntityTowards(livingEntity, dataLiving.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
+						moveEntityTowards(dataLiving, livingEntity.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
 						dataLiving.hurtMarked = true;
 					}
 					//affect entity who is doing the push/pull
@@ -1002,7 +1026,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					{
 						if (isPush)
 						{
-							moveEntityTowards(dataLiving, targetEntity.blockPosition(), weight);
+							moveEntityTowards(dataLiving, targetEntity.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
 						}
 						//if not push, then check if we should pull coin projectiles back to player
 						else if (dataLiving instanceof Player player && targetEntity instanceof CoinProjectile coinProjectile)
@@ -1022,6 +1046,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private void moveEntityTowards(Entity entity, BlockPos toMoveTo, int weight)
 	{
+		moveEntityTowards(entity, toMoveTo, weight, 1.0D);
+	}
+
+	private void moveEntityTowards(Entity entity, BlockPos toMoveTo, int weight, double forceMultiplier)
+	{
 		Vec3 blockCenter = toMoveTo.getCenter();
 
 		Vec3 direction = VectorHelper.getDirection(
@@ -1032,7 +1061,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		//todo, clean up all the unnecessary calculations once we find what feels good at run time
 		Vec3 normalize = direction.normalize();
 
-		double shortenFactor = isPush ? 0.2 : 0.4;
+		double shortenFactor = (isPush ? 0.2 : 0.4) * forceMultiplier;
 		Vec3 add = entity.getDeltaMovement().add(normalize.multiply(shortenFactor, shortenFactor, shortenFactor));
 
 		// cannot have flat multiplier; can get ridiculous
@@ -1168,8 +1197,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// apply as a single controlled pull/push on the player
 		// Steel flight default notes (rework baseline): slingshot = Ctrl+fresh movement-key press near ground (state 1); sustained flight = anchor-weighted directional control; 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
+		if (living.tickCount % 20 == 0) CosmereAPI.logger.info("[AllomancyDebug] srv weighted anchors=" + valid.size() + " intended=" + intended + " combined=" + combined + " isPush=" + isPush);
 		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
-		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor;
+		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier;
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
@@ -1213,7 +1244,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// move player toward weighted result
 		double countFactor = Math.min(4.0D, 1.0D + (valid.size() * 0.35D));
-		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor;
+		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+		double shortenFactor = (isPush ? 0.25D : 0.35D) * countFactor * forceMultiplier;
 		Vec3 add = living.getDeltaMovement().add(combined.multiply(shortenFactor, shortenFactor, shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		living.stopRiding();
@@ -1226,7 +1258,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
 				itemEntity.playerTouch(player);
 			} else if (targetEntity instanceof LivingEntity le) {
-				moveEntityTowards(le, living.blockPosition(), weight);
+				moveEntityTowards(le, living.blockPosition(), weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
 			}
 		}
 	}
@@ -1256,7 +1288,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double maxDistance = getRange(data);
 			if (blockPos.closerThan(living.blockPosition(), maxDistance))
 			{
-				moveEntityTowards(living, blockPos, weight);
+				moveEntityTowards(living, blockPos, weight, getPushStrengthMultiplierFor(data) * getBurnMultiplier(data));
 			}
 			else
 			{
