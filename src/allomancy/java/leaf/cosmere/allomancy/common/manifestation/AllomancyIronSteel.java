@@ -406,7 +406,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						blendedDir = blendedDir.normalize();
 						Vec3 cur = player.getDeltaMovement();
 						Vec3 add = blendedDir.scale(0.06D * ((double) flightPushStrengthPct / 100.0D));
-						if (!isWithinGroundDistance(player, 1.5D)) add = add.add(0.0D, 0.02D, 0.0D);
+						
 						Vec3 next = cur.add(add);
 						double max = 1.6D;
 						if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
@@ -645,12 +645,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (isPush && cap.getState(this) == 1) {
 			boolean movePressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
 			boolean freshMovePress = movePressed && !wasMoveKeyDownClient;
-			boolean freshCtrlPress = ctrlDown && !wasCtrlDownClient;
-			boolean freshPress = freshMovePress || (freshCtrlPress && movePressed);
 			wasMoveKeyDownClient = movePressed;
 			wasCtrlDownClient = ctrlDown;
 			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -2.5, 0.0));
-			if (ctrlDown && freshPress && level.getGameTime() - lastSlingshotTick > 10L) {
+			// Ctrl must be held; slingshot triggers on fresh movement-key press.
+			if (ctrlDown && freshMovePress && level.getGameTime() - lastSlingshotTick > 10L) {
 				if (!nearGround) {
 					CosmereAPI.logger.info("[AllomancyDebug] slingshot blocked: not near ground");
 				} else {
@@ -775,7 +774,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (damage > 0.0F)
 			{
 				player.hurt(player.damageSources().flyIntoWall(), damage);
-				player.fallDistance = Math.min(player.fallDistance, 2.0F);
+				player.fallDistance = 0.0F;
 			}
 			meter.risk *= 0.35D;
 		}
@@ -798,7 +797,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		{
 			Vec3 dm = player.getDeltaMovement();
 			player.setDeltaMovement(dm.multiply(0.75D, 0.85D, 0.75D));
-			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
 		}
 
@@ -900,7 +899,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			}
 			player.setDeltaMovement(constrained.add(dir.scale(Math.min(base, 0.08D))));
 			player.hurtMarked = true;
-			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.fallDistance = 0.0F;
 			return;
 		}
 
@@ -915,7 +914,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		player.setDeltaMovement(player.getDeltaMovement().add(dir.scale(base)));
 		player.hurtMarked = true;
-		player.fallDistance = Math.min(player.fallDistance, 2.0F);
+		player.fallDistance = 0.0F;
 	}
 
 	private Vec3 computeAnchorDirection(SpiritwebCapability data, boolean pushSide, boolean includeOther)
@@ -1015,14 +1014,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				if (y < -0.20D) y = motion.y * 0.6D;
 				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
 				player.setDeltaMovement(motion.x, y, motion.z);
-				player.fallDistance = Math.min(player.fallDistance, 2.0F);
+				player.fallDistance = 0.0F;
 			}
 		}
 		else
 		{
 			// Iron Climb base: tether/rope feel, reduced gravity but still felt.
 			player.setDeltaMovement(motion.x * 0.98D, motion.y + 0.015D, motion.z * 0.98D);
-			player.fallDistance = Math.min(player.fallDistance, 2.0F);
+			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
 		}
 	}
@@ -1276,20 +1275,20 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward correction during steel pushes to prevent random drop (no hover toggle)
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.03D, 0.0D);
-		}
+		// no extra upward correction; gravity/anchors handle vertical motion
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
 		Vec3 next = current.add(add);
+		// smooth vertical to reduce jitter/rigidity
+		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
 		living.stopRiding();
 		living.setDeltaMovement(next);
 		living.hurtMarked = true;
-		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+		if (living instanceof Player player) player.fallDistance = 0.0F;
 	}
 	private void pushpullEntitiesWeighted(SpiritwebCapability data)
 	{
@@ -1335,20 +1334,20 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward correction during steel pushes to prevent random drop (no hover toggle)
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.03D, 0.0D);
-		}
+		// no extra upward correction; gravity/anchors handle vertical motion
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
 		Vec3 next = current.add(add);
+		// smooth vertical to reduce jitter/rigidity
+		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
 		living.stopRiding();
 		living.setDeltaMovement(next);
 		living.hurtMarked = true;
-		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
+		if (living instanceof Player player) player.fallDistance = 0.0F;
 
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {

@@ -172,8 +172,16 @@ public class AllomancyClientEvents
 	{
 		try {
 			Class<?> c = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
+			if (hardReset) {
+				try { c.getMethod("setAllomancySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
+				try { c.getMethod("setFeruchemySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
+				try { tryResetHudField(c, "is_feruchemy", false); } catch (Throwable ignored) {}
+			}
 			// Avoid destructive array resets; they can leave the HUD in an invalid frozen state.
 			c.getMethod("update_availability_arrays").invoke(null);
+			if (hardReset) {
+				try { c.getMethod("update_availability_arrays").invoke(null); } catch (Throwable ignored) {}
+			}
 		} catch (Throwable ignored) {
 			// optional HUD not present
 		}
