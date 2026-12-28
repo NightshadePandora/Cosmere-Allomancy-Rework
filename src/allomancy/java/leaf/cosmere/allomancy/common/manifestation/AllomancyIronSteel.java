@@ -87,6 +87,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static boolean wasRopePushHeldClient = false;
 	private static int rmbHoldTicksClient = 0;
 	private static boolean wasMoveKeyDownClient = false;
+	private static boolean wasCtrlDownClient = false;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -594,8 +595,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// Ported slingshot trigger (Steel Flight state, fresh movement press near ground)
 		if (isPush && cap.getState(this) == 1) {
 			boolean movePressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
-			boolean freshPress = movePressed && !wasMoveKeyDownClient;
+			boolean freshMovePress = movePressed && !wasMoveKeyDownClient;
+			boolean freshCtrlPress = ctrlDown && !wasCtrlDownClient;
+			boolean freshPress = freshMovePress || (freshCtrlPress && movePressed);
 			wasMoveKeyDownClient = movePressed;
+			wasCtrlDownClient = ctrlDown;
 			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -2.5, 0.0));
 			if (ctrlDown && freshPress && level.getGameTime() - lastSlingshotTick > 10L) {
 				if (!nearGround) {
@@ -615,6 +619,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			}
 		} else {
 			wasMoveKeyDownClient = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
+			wasCtrlDownClient = ctrlDown;
 		}
 
 		if (hasChanged)
@@ -1214,19 +1219,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
 		Vec3 blendedDir = total.normalize();
-		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
+		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
-		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
+		Vec3 add = blendedDir.scale(shortenFactor);
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.03D, 0.0D);
+			add = add.add(0.0D, 0.03D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// smooth blend to reduce jitter
-		Vec3 smoothed = current.lerp(desired, 0.45D);
+		add = add.scale(adjustedWeight);
+		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
+		Vec3 next = current.add(add);
+		double max = isPush ? 1.6D : 1.4D;
+		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(smoothed, 1.2F));
+		living.setDeltaMovement(next);
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
@@ -1271,19 +1278,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
 		Vec3 blendedDir = total.normalize();
-		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
+		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
-		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
+		Vec3 add = blendedDir.scale(shortenFactor);
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.03D, 0.0D);
+			add = add.add(0.0D, 0.03D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// smooth blend to reduce jitter
-		Vec3 smoothed = current.lerp(desired, 0.45D);
+		add = add.scale(adjustedWeight);
+		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
+		Vec3 next = current.add(add);
+		double max = isPush ? 1.6D : 1.4D;
+		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(smoothed, 1.2F));
+		living.setDeltaMovement(next);
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 
