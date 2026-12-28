@@ -1296,7 +1296,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
 			// stabilize vertical velocity during active control (cancel drift without upward thrust)
-			smoothY = Mth.lerp(0.8D, smoothY, current.y);
+			smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
 		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
@@ -1359,7 +1359,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
 			// stabilize vertical velocity during active control (cancel drift without upward thrust)
-			smoothY = Mth.lerp(0.8D, smoothY, current.y);
+			smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
 		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
