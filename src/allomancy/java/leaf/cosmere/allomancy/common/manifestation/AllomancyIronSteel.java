@@ -1013,17 +1013,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean airborne = !isWithinGroundDistance(player, 1.5D);
 			if (steelFlightState && airborne)
 			{
+				// Steel Flight default notes: 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
 				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
 				double y = motion.y + 0.02D;
-				// smooth sudden drops for controllable flight; still falls (no hover toggle)
-				if (y < -0.20D) y = motion.y * 0.6D;
-				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
-
-				boolean hasControl = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
-				boolean verticalInput = Math.abs(data.intendedDirY) > 0.15D;
-				if (hasControl && !verticalInput && y < 0.15D) {
-					y = Math.max(0.0D, y);
-				}
+				// mild damping for controllable fall, but no artificial hover clamp
+				if (y < -0.35D) y = motion.y * 0.85D;
 				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = 0.0F;
 			}
@@ -1307,11 +1301,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		if (totalW <= 1.0E-6) return;
 
-		// Prevent downward drift during active horizontal control (no vertical input).
-		boolean activeHorizontalControl = Math.abs(intended.x) + Math.abs(intended.z) > 1.0E-4 && Math.abs(intended.y) <= 0.35D;
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D) && activeHorizontalControl && next.y < 0.15D) {
-			next = new Vec3(next.x, Math.max(0.0D, next.y), next.z);
-		}
+		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 
 		living.stopRiding();
 		living.setDeltaMovement(next);
