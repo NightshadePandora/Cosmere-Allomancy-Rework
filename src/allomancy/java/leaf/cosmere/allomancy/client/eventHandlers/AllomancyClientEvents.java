@@ -90,6 +90,10 @@ public class AllomancyClientEvents
 	public static void onClientTick(TickEvent.ClientTickEvent event)
 	{
 		if (event.phase != TickEvent.Phase.END) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.player.isDeadOrDying() && hudRefreshTicks <= 0) {
+			scheduleHudRefresh(true);
+		}
 		if (hudRefreshTicks <= 0) return;
 		hudRefreshTicks--;
 		refreshHud(hudRefreshTicks == 0);

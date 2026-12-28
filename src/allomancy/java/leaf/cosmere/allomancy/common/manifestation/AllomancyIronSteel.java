@@ -1160,7 +1160,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	@OnlyIn(Dist.CLIENT)
 	private Vec3 computeClientIntendedDirection(Player player)
 	{
-		if (!(player instanceof net.minecraft.client.player.LocalPlayer lp)) return Vec3.ZERO;
+		final Minecraft mc = Minecraft.getInstance();
+		if (!(player instanceof net.minecraft.client.player.LocalPlayer)) return Vec3.ZERO;
 		// Relative to player's looking angle (camera yaw), not body yaw.
 		Vec3 look = player.getLookAngle();
 		Vec3 flatForward = new Vec3(look.x, 0.0, look.z);
@@ -1170,13 +1171,20 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		flatForward = flatForward.normalize();
 		Vec3 flatRight = new Vec3(-flatForward.z, 0.0, flatForward.x);
 
+		boolean up = mc.options.keyUp.isDown();
+		boolean down = mc.options.keyDown.isDown();
+		boolean left = mc.options.keyLeft.isDown();
+		boolean right = mc.options.keyRight.isDown();
+		boolean jump = mc.options.keyJump.isDown();
+		boolean shift = mc.options.keyShift.isDown();
+
 		Vec3 dir = Vec3.ZERO;
-		if (lp.input.up && !lp.input.down) dir = dir.add(flatForward);
-		if (lp.input.down && !lp.input.up) dir = dir.add(flatForward.scale(-1.0));
-		if (lp.input.left && !lp.input.right) dir = dir.add(flatRight.scale(-1.0));
-		if (lp.input.right && !lp.input.left) dir = dir.add(flatRight);
-		if (lp.input.jumping && !lp.input.shiftKeyDown) dir = dir.add(new Vec3(0.0, 1.0, 0.0));
-		if (lp.input.shiftKeyDown && !lp.input.jumping) dir = dir.add(new Vec3(0.0, -1.0, 0.0));
+		if (up && !down) dir = dir.add(flatForward);
+		if (down && !up) dir = dir.add(flatForward.scale(-1.0));
+		if (left && !right) dir = dir.add(flatRight.scale(-1.0));
+		if (right && !left) dir = dir.add(flatRight);
+		if (jump && !shift) dir = dir.add(new Vec3(0.0, 1.0, 0.0));
+		if (shift && !jump) dir = dir.add(new Vec3(0.0, -1.0, 0.0));
 		return dir.lengthSqr() > 1.0E-6 ? dir.normalize() : Vec3.ZERO;
 	}
 
