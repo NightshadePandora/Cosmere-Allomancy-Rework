@@ -1283,9 +1283,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward correction during steel pushes to prevent drift/drop (no hover toggle)
+		// active movement-control in Steel Flight: cancel gravity drift while controls are pressed
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.03D, 0.0D);
+			add = add.add(0.0D, 0.06D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
@@ -1345,9 +1345,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward correction during steel pushes to prevent drift/drop (no hover toggle)
+		// active movement-control in Steel Flight: cancel gravity drift while controls are pressed
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.03D, 0.0D);
+			add = add.add(0.0D, 0.06D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
