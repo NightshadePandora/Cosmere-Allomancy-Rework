@@ -372,6 +372,48 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
+			// client-side prediction for smoother Steel Flight, but only when anchors exist
+			if (steelFlightControl) {
+				boolean hasAnchorSupport = false;
+				if (IronSteelLinesThread.getInstance() != null) {
+					ScanResult predictionScan = IronSteelLinesThread.getInstance().requestScanResult();
+					try {
+						Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+						for (BlockPos pos : predictionScan.foundBlocks) {
+							if (!pos.closerThan(player.blockPosition(), getRange(cap))) continue;
+							Vec3 moveDir = isPush ? origin.subtract(pos.getCenter()) : pos.getCenter().subtract(origin);
+							if (moveDir.lengthSqr() < 1.0E-6) continue;
+							double dot = moveDir.normalize().dot(intendedDir);
+							if (dot > 0.05D) { hasAnchorSupport = true; break; }
+						}
+						if (!hasAnchorSupport) {
+							for (Entity ent : level.getEntities(player, player.getBoundingBox().inflate(getRange(cap)), e -> !e.isSpectator())) {
+								if (!entityContainsMetal(ent)) continue;
+								Vec3 target = ent.position().add(0, ent.getBbHeight() * 0.5D, 0);
+								Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
+								if (moveDir.lengthSqr() < 1.0E-6) continue;
+								double dot = moveDir.normalize().dot(intendedDir);
+								if (dot > 0.05D) { hasAnchorSupport = true; break; }
+							}
+						}
+					} finally {
+						IronSteelLinesThread.getInstance().releaseScanResult();
+					}
+				}
+				if (hasAnchorSupport) {
+					Vec3 blendedDir = intendedDir;
+					if (blendedDir.lengthSqr() > 1.0E-6) {
+						blendedDir = blendedDir.normalize();
+						Vec3 cur = player.getDeltaMovement();
+						Vec3 add = blendedDir.scale(0.06D * ((double) flightPushStrengthPct / 100.0D));
+						if (!isWithinGroundDistance(player, 1.5D)) add = add.add(0.0D, 0.02D, 0.0D);
+						Vec3 next = cur.add(add);
+						double max = 1.6D;
+						if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
+						player.setDeltaMovement(next);
+					}
+				}
+			}
 			boolean didMovementSelection = false;
 			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
