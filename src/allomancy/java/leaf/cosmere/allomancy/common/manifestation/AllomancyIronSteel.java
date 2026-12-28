@@ -88,6 +88,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static int rmbHoldTicksClient = 0;
 	private static boolean wasMoveKeyDownClient = false;
 	private static boolean wasCtrlDownClient = false;
+	private static boolean wasUpDownClient = false;
+	private static boolean wasDownDownClient = false;
+	private static boolean wasLeftDownClient = false;
+	private static boolean wasRightDownClient = false;
+	private static boolean wasJumpDownClient = false;
+	private static boolean wasShiftDownClient = false;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -374,48 +380,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
-			// client-side prediction for smoother Steel Flight, but only when anchors exist
-			if (steelFlightControl) {
-				boolean hasAnchorSupport = false;
-				if (IronSteelLinesThread.getInstance() != null) {
-					ScanResult predictionScan = IronSteelLinesThread.getInstance().requestScanResult();
-					try {
-						Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
-						for (BlockPos pos : predictionScan.foundBlocks) {
-							if (!pos.closerThan(player.blockPosition(), getRange(cap))) continue;
-							Vec3 moveDir = isPush ? origin.subtract(pos.getCenter()) : pos.getCenter().subtract(origin);
-							if (moveDir.lengthSqr() < 1.0E-6) continue;
-							double dot = moveDir.normalize().dot(intendedDir);
-							if (dot > 0.15D) { hasAnchorSupport = true; break; }
-						}
-						if (!hasAnchorSupport) {
-							for (Entity ent : level.getEntities(player, player.getBoundingBox().inflate(getRange(cap)), e -> !e.isSpectator())) {
-								if (!entityContainsMetal(ent)) continue;
-								Vec3 target = ent.position().add(0, ent.getBbHeight() * 0.5D, 0);
-								Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
-								if (moveDir.lengthSqr() < 1.0E-6) continue;
-								double dot = moveDir.normalize().dot(intendedDir);
-								if (dot > 0.15D) { hasAnchorSupport = true; break; }
-							}
-						}
-					} finally {
-						IronSteelLinesThread.getInstance().releaseScanResult();
-					}
-				}
-				if (hasAnchorSupport) {
-					Vec3 blendedDir = intendedDir;
-					if (blendedDir.lengthSqr() > 1.0E-6) {
-						blendedDir = blendedDir.normalize();
-						Vec3 cur = player.getDeltaMovement();
-						Vec3 add = blendedDir.scale(0.06D * ((double) flightPushStrengthPct / 100.0D));
-						
-						Vec3 next = cur.add(add);
-						double max = 1.6D;
-						if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
-						player.setDeltaMovement(next);
-					}
-				}
-			}
 			boolean didMovementSelection = false;
 			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
@@ -585,7 +549,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if ((ropePullHeld || ropePushHeld))
 		{
 			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
-			if (closestMetalObjectVec3 != null)
+			Vec3 playerCenter = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+			if (closestMetalObjectVec3 != null && closestMetalObjectVec3.distanceTo(playerCenter) <= getRange(cap))
 			{
 				BlockPos bp = BlockPos.containing(closestMetalObjectVec3);
 				BlockState bs = level.getBlockState(bp);
@@ -645,9 +610,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Ported slingshot trigger (Steel Flight state, fresh movement press near ground)
 		if (isPush && cap.getState(this) == 1) {
-			boolean movePressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
-			boolean freshMovePress = movePressed && !wasMoveKeyDownClient;
+			boolean up = mc.options.keyUp.isDown();
+			boolean down = mc.options.keyDown.isDown();
+			boolean left = mc.options.keyLeft.isDown();
+			boolean right = mc.options.keyRight.isDown();
+			boolean jump = mc.options.keyJump.isDown();
+			boolean shift = mc.options.keyShift.isDown();
+			boolean movePressed = up || down || left || right || jump || shift;
+			boolean freshMovePress = (up && !wasUpDownClient) || (down && !wasDownDownClient) || (left && !wasLeftDownClient) || (right && !wasRightDownClient) || (jump && !wasJumpDownClient) || (shift && !wasShiftDownClient);
 			wasMoveKeyDownClient = movePressed;
+			wasUpDownClient = up; wasDownDownClient = down; wasLeftDownClient = left; wasRightDownClient = right; wasJumpDownClient = jump; wasShiftDownClient = shift;
 			wasCtrlDownClient = ctrlDown;
 			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -2.5, 0.0));
 			// Ctrl must be held; slingshot triggers on fresh movement-key press.
@@ -674,6 +646,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			}
 		} else {
 			wasMoveKeyDownClient = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
+			wasUpDownClient = mc.options.keyUp.isDown();
+			wasDownDownClient = mc.options.keyDown.isDown();
+			wasLeftDownClient = mc.options.keyLeft.isDown();
+			wasRightDownClient = mc.options.keyRight.isDown();
+			wasJumpDownClient = mc.options.keyJump.isDown();
+			wasShiftDownClient = mc.options.keyShift.isDown();
 			wasCtrlDownClient = ctrlDown;
 		}
 
@@ -878,6 +856,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 diff = isPush ? center.subtract(anchorPos) : anchorPos.subtract(center);
 		double dist = diff.length();
 		if (dist < 1.0E-4D) return;
+		if (dist > getRange(data)) return;
 		Vec3 dir = diff.normalize();
 
 		double strengthFactor = strengthPct / 100.0D;
@@ -1286,8 +1265,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// Tune via flight/precision push strength sliders (user target baseline: 23%).
 
 		// Use real anchor push vectors (RMB feel), weighted by solver to steer toward intended direction.
+		// Accumulate all anchor forces then apply once for smoother momentum-preserving flight.
 		Vec3 current = living.getDeltaMovement();
-		Vec3 next = current;
+		Vec3 accum = Vec3.ZERO;
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double totalW = 0.0D;
 		for (int i = 0; i < forces.size(); i++) {
@@ -1295,11 +1275,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (w <= 1.0E-4) continue;
 			Vec3 dir = forces.get(i); // actual anchor direction
 			double shortenFactor = (isPush ? 0.50D : 0.80D) * forceMultiplier * w;
-			Vec3 add = next.add(dir.scale(shortenFactor));
-			next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			accum = accum.add(dir.scale(shortenFactor));
 			totalW += w;
 		}
 		if (totalW <= 1.0E-6) return;
+		// higher cap preserves momentum; gravity/drag provide natural limits
+		Vec3 next = VectorHelper.ClampMagnitude(current.add(accum), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 
