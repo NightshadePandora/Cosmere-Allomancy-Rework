@@ -1018,6 +1018,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				// smooth sudden drops for controllable flight; still falls (no hover toggle)
 				if (y < -0.20D) y = motion.y * 0.6D;
 				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
+
+				boolean hasControl = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
+				boolean verticalInput = Math.abs(data.intendedDirY) > 0.15D;
+				if (hasControl && !verticalInput) {
+					y = Math.max(0.0D, y);
+				}
 				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = 0.0F;
 			}
