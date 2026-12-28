@@ -1289,7 +1289,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 add = blendedDir.scale(shortenFactor);
 		// small upward compensation during active Steel Flight control (smooth, no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.02D, 0.0D);
+			add = add.add(0.0D, 0.04D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
@@ -1351,7 +1351,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 add = blendedDir.scale(shortenFactor);
 		// small upward compensation during active Steel Flight control (smooth, no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.02D, 0.0D);
+			add = add.add(0.0D, 0.04D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
