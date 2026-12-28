@@ -85,6 +85,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	public static boolean isRopePushHeldClient = false;
 	private static boolean wasRopePullHeldClient = false;
 	private static boolean wasRopePushHeldClient = false;
+	private static int rmbHoldTicksClient = 0;
 	private static boolean wasMoveKeyDownClient = false;
 
 	// ported flight/strength state (from session snapshot)
@@ -521,7 +522,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// Rope mapping: Iron LMB = rope-pull, Steel RMB = rope-push.
 		// Ctrl disables pull/push; Ctrl+LMB on iron is catapult (handled separately).
 		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
-		boolean ropePushHeld = isPush && mc.options.keyUse.isDown() && !ctrlDown;
+		boolean rmbDown = isPush && mc.options.keyUse.isDown() && !ctrlDown;
+		if (rmbDown) rmbHoldTicksClient++; else rmbHoldTicksClient = 0;
+		// RMB precision push in steel flight should require holding, not a tap/click
+		boolean ropePushHeld = rmbDown && (steelFlight ? rmbHoldTicksClient > 4 : true);
 		isRopePullHeldClient = ropePullHeld;
 		isRopePushHeldClient = ropePushHeld;
 		BlockPos ropeAnchorBlock = null;
@@ -592,15 +596,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean movePressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keyShift.isDown();
 			boolean freshPress = movePressed && !wasMoveKeyDownClient;
 			wasMoveKeyDownClient = movePressed;
-			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -1.5, 0.0));
-			if (ctrlDown && freshPress && nearGround && level.getGameTime() - lastSlingshotTick > 10L) {
-				Vec3 dir = computeClientIntendedDirection(player);
-				if (dir.lengthSqr() > 1.0E-6) {
-					dir = dir.normalize();
-					lastSlingshotTick = level.getGameTime();
-					double burst = 1.8 * ((double) flightPushStrengthPct / 100.0);
-					CosmereAPI.logger.info("[AllomancyDebug] slingshot send dir=" + dir + " burst=" + burst + " nearGround=" + nearGround);
-					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
+			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -2.5, 0.0));
+			if (ctrlDown && freshPress && level.getGameTime() - lastSlingshotTick > 10L) {
+				if (!nearGround) {
+					CosmereAPI.logger.info("[AllomancyDebug] slingshot blocked: not near ground");
+				} else {
+					Vec3 dir = computeClientIntendedDirection(player);
+					if (dir.lengthSqr() > 1.0E-6) {
+						dir = dir.normalize();
+						lastSlingshotTick = level.getGameTime();
+						double burst = 2.2 * ((double) flightPushStrengthPct / 100.0);
+						CosmereAPI.logger.info("[AllomancyDebug] slingshot send dir=" + dir + " burst=" + burst + " nearGround=" + nearGround);
+						Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
+					} else {
+						CosmereAPI.logger.info("[AllomancyDebug] slingshot blocked: no intended dir");
+					}
 				}
 			}
 		} else {
