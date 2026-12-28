@@ -1275,7 +1275,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
 			Vec3 dir = forces.get(i); // actual anchor direction
-			double shortenFactor = (isPush ? 0.50D : 0.80D) * forceMultiplier * w;
+			double shortenFactor = (isPush ? 0.85D : 1.20D) * forceMultiplier * w;
 			accum = accum.add(dir.scale(shortenFactor));
 			totalW += w;
 		}
@@ -1283,7 +1283,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// higher cap preserves momentum; gravity/drag provide natural limits
 		Vec3 next = VectorHelper.ClampMagnitude(current.add(accum), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// Smooth velocity change to reduce anchor-switch jitter while preserving momentum.
-		next = current.add(next.subtract(current).scale(0.45D));
+		// Blend kept moderate; force scaled up to compensate so flight still has lift.
+		next = current.add(next.subtract(current).scale(0.60D));
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 
