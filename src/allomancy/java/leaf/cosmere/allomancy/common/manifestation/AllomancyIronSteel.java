@@ -1021,7 +1021,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 				boolean hasControl = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
 				boolean verticalInput = Math.abs(data.intendedDirY) > 0.15D;
-				if (hasControl && !verticalInput) {
+				if (hasControl && !verticalInput && y < 0.15D) {
 					y = Math.max(0.0D, y);
 				}
 				player.setDeltaMovement(motion.x, y, motion.z);
@@ -1309,7 +1309,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Prevent downward drift during active horizontal control (no vertical input).
 		boolean activeHorizontalControl = Math.abs(intended.x) + Math.abs(intended.z) > 1.0E-4 && Math.abs(intended.y) <= 0.35D;
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D) && activeHorizontalControl) {
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D) && activeHorizontalControl && next.y < 0.15D) {
 			next = new Vec3(next.x, Math.max(0.0D, next.y), next.z);
 		}
 
