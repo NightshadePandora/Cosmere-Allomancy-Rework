@@ -185,10 +185,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		serverPrecisionPushStrengthPct.put(id, Mth.clamp(precisionPct, 5, 100));
 	}
 	public static int getServerFlightPushStrengthPct(java.util.UUID id) {
-		return serverFlightPushStrengthPct.getOrDefault(id, 100);
+		return serverFlightPushStrengthPct.getOrDefault(id, 23);
 	}
 	public static int getServerPrecisionPushStrengthPct(java.util.UUID id) {
-		return serverPrecisionPushStrengthPct.getOrDefault(id, 100);
+		return serverPrecisionPushStrengthPct.getOrDefault(id, 23);
 	}
 
 	private double getPushStrengthMultiplierFor(SpiritwebCapability data) {
@@ -1275,7 +1275,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
 
-		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
+		// RMB push-system feel (dynamic strength adjustment), steered by anchor/weight solver.
+		// User-tuned baseline: equivalent to RMB push strength at 23%.
+		double pushStrengthPct = (double) getServerPrecisionPushStrengthPct(living.getUUID());
+		if (isPush) {
+			// in Steel Flight use flight slider; in Precision use precision slider
+			pushStrengthPct = (double) (data.getState(this) == 1 ? getServerFlightPushStrengthPct(living.getUUID()) : getServerPrecisionPushStrengthPct(living.getUUID()));
+		}
+		double forceMultiplier = Mth.clamp(pushStrengthPct, 5, 100) / 100.0D * getBurnMultiplier(data);
+		// Tune via flight/precision push strength sliders (user target baseline: 23%).
+
 		Vec3 total = Vec3.ZERO;
 		double totalW = 0.0D;
 		for (int i = 0; i < forces.size(); i++) {
@@ -1288,16 +1297,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
 
 		Vec3 blendedDir = total.normalize();
-		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
+		// same base formula as RMB push (moveEntityTowards)
+		double shortenFactor = (isPush ? 0.2D : 0.4D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
-		Vec3 add = blendedDir.scale(shortenFactor);
+		Vec3 add = current.add(blendedDir.scale(shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		add = add.scale(adjustedWeight);
 
-		// Preserve momentum: additive impulse with soft cap.
-		Vec3 next = current.add(add);
-		double max = isPush ? 1.6D : 1.4D;
-		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
+		// Preserve momentum: additive impulse with soft cap (RMB-like clamp/weighting)
+		Vec3 next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		// keep a bit of momentum blending for smoothness
+		next = current.lerp(next, 0.6D);
 
 		// Smooth vertical: no drift during active horizontal control, but allow intentional vertical input.
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
@@ -1309,7 +1318,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		living.stopRiding();
 		living.setDeltaMovement(next);
-		// sync, but less aggressively than every-frame spam
 		if (living.tickCount % 2 == 0) living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = 0.0F;
 	}
