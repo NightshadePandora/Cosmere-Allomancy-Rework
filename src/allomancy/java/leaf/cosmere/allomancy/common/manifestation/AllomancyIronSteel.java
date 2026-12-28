@@ -1220,7 +1220,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.03D, 0.0D);
+			desired = desired.add(0.0D, 0.2D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
@@ -1277,7 +1277,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.03D, 0.0D);
+			desired = desired.add(0.0D, 0.2D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
