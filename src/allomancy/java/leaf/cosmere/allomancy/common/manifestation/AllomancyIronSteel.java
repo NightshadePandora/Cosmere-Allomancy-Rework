@@ -968,7 +968,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 	}
 
-	private static boolean isWithinGroundDistance(Player player, double distance)
+	private static boolean isWithinGroundDistance(LivingEntity player, double distance)
 	{
 		Level level = player.level();
 		AABB box = player.getBoundingBox();
@@ -1218,6 +1218,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
+		// small upward correction during steel pushes to prevent random drop (no hover toggle)
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			desired = desired.add(0.0D, 0.03D, 0.0D);
+		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// smooth blend to reduce jitter
@@ -1271,6 +1275,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
+		// small upward correction during steel pushes to prevent random drop (no hover toggle)
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			desired = desired.add(0.0D, 0.03D, 0.0D);
+		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// smooth blend to reduce jitter
