@@ -1303,22 +1303,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 add = current.add(blendedDir.scale(shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 
-		// Preserve momentum: additive impulse with soft cap (RMB-like clamp/weighting)
+		// RMB-like application (direct), steered by solved anchor direction.
 		Vec3 next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// keep a bit of momentum blending for smoothness
-		next = current.lerp(next, 0.6D);
 
-		// Smooth vertical: no drift during active horizontal control, but allow intentional vertical input.
-		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		// Prevent downward drift during active horizontal control (no vertical input).
 		boolean activeHorizontalControl = Math.abs(intended.x) + Math.abs(intended.z) > 1.0E-4 && Math.abs(intended.y) <= 0.35D;
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D) && activeHorizontalControl) {
-			smoothY = Math.max(0.0D, smoothY);
+			next = new Vec3(next.x, Math.max(0.0D, next.y), next.z);
 		}
-		next = new Vec3(next.x, smoothY, next.z);
 
 		living.stopRiding();
 		living.setDeltaMovement(next);
-		if (living.tickCount % 2 == 0) living.hurtMarked = true;
+		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = 0.0F;
 	}
 
