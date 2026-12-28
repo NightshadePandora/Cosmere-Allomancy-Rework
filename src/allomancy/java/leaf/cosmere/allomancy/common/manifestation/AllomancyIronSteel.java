@@ -1018,13 +1018,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				// smooth sudden drops for controllable flight; still falls (no hover toggle)
 				if (y < -0.20D) y = motion.y * 0.6D;
 				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
-
-				boolean hasControl = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
-				boolean verticalInput = Math.abs(data.intendedDirY) > 0.15D;
-				if (hasControl && !verticalInput) {
-					// active horizontal control: prevent downward drift (no upward thrust)
-					y = Math.max(0.0D, y);
-				}
 				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = 0.0F;
 			}
@@ -1265,7 +1258,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
 
-		List<BlockPos> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
 		for (BlockPos pos : blocks) {
 			if (!pos.closerThan(living.blockPosition(), maxRange)) continue;
@@ -1274,16 +1266,19 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			dir = dir.normalize();
 			double dot = dir.dot(intended);
 			if (dot <= 0.15D) continue; // do not push off anchors that don't help intended direction
-			valid.add(pos);
 			forces.add(dir);
 		}
-		if (valid.isEmpty() || forces.isEmpty()) return;
+		applyWeightedFlightImpulse(data, living, intended, forces, weight);
+	}
+	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, int weight)
+	{
+		if (forces.isEmpty()) return;
 		double[] ws = solveAnchorWeights(forces, intended);
 
 		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
 		Vec3 total = Vec3.ZERO;
 		double totalW = 0.0D;
-		for (int i = 0; i < valid.size(); i++) {
+		for (int i = 0; i < forces.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
 			double along = Math.max(0.0D, forces.get(i).dot(intended));
@@ -1291,25 +1286,34 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			totalW += w;
 		}
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
+
 		Vec3 blendedDir = total.normalize();
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// active Steel Flight control: stabilize vertical velocity (no upward thrust, no drift)
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
-		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
+
+		// Preserve momentum: additive impulse with soft cap.
 		Vec3 next = current.add(add);
-		// smooth vertical to reduce jitter/rigidity
-		double smoothY = Mth.lerp(0.35D, current.y, next.y);
-		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
+
+		// Smooth vertical: no drift during active horizontal control, but allow intentional vertical input.
+		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		boolean activeHorizontalControl = Math.abs(intended.x) + Math.abs(intended.z) > 1.0E-4 && Math.abs(intended.y) <= 0.35D;
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D) && activeHorizontalControl) {
+			smoothY = Math.max(0.0D, smoothY);
+		}
+		next = new Vec3(next.x, smoothY, next.z);
+
 		living.stopRiding();
 		living.setDeltaMovement(next);
-		living.hurtMarked = true;
+		// sync, but less aggressively than every-frame spam
+		if (living.tickCount % 2 == 0) living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = 0.0F;
 	}
+
 	private void pushpullEntitiesWeighted(SpiritwebCapability data)
 	{
 		List<Integer> entities = isPush ? data.pushEntities : data.pullEntities;
@@ -1336,38 +1340,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			valid.add(targetEntity);
 			forces.add(dir);
 		}
-		if (valid.isEmpty() || forces.isEmpty()) return;
-		double[] ws = solveAnchorWeights(forces, intended);
-
-		double forceMultiplier = getPushStrengthMultiplierFor(data) * getBurnMultiplier(data);
-		Vec3 total = Vec3.ZERO;
-		double totalW = 0.0D;
-		for (int i = 0; i < valid.size(); i++) {
-			double w = ws[i];
-			if (w <= 1.0E-4) continue;
-			double along = Math.max(0.0D, forces.get(i).dot(intended));
-			total = total.add(intended.scale(w * (0.6D + 0.4D * along)));
-			totalW += w;
-		}
-		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
-		Vec3 blendedDir = total.normalize();
-		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
-		Vec3 current = living.getDeltaMovement();
-		Vec3 add = blendedDir.scale(shortenFactor);
-		// active Steel Flight control: stabilize vertical velocity (no upward thrust, no drift)
-		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		add = add.scale(adjustedWeight);
-		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
-		Vec3 next = current.add(add);
-		// smooth vertical to reduce jitter/rigidity
-		double smoothY = Mth.lerp(0.35D, current.y, next.y);
-		next = new Vec3(next.x, smoothY, next.z);
-		double max = isPush ? 1.6D : 1.4D;
-		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
-		living.stopRiding();
-		living.setDeltaMovement(next);
-		living.hurtMarked = true;
-		if (living instanceof Player player) player.fallDistance = 0.0F;
+		applyWeightedFlightImpulse(data, living, intended, forces, weight);
 
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
