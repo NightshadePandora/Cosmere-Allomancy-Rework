@@ -1010,13 +1010,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		{
 			// Steel Flight default notes: 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
 			boolean steelFlightState = data.getState(this) == 1;
-			if (steelFlightState && !isWithinGroundDistance(player, 1.5D))
+			boolean airborne = !isWithinGroundDistance(player, 1.5D);
+			if (steelFlightState && airborne)
 			{
 				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
 				double y = motion.y + 0.02D;
 				// smooth sudden drops for controllable flight; still falls (no hover toggle)
 				if (y < -0.20D) y = motion.y * 0.6D;
 				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
+
+				boolean hasControl = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
+				boolean verticalInput = Math.abs(data.intendedDirY) > 0.15D;
+				if (hasControl && !verticalInput) {
+					// active horizontal control: prevent downward drift (no upward thrust)
+					y = Math.max(0.0D, y);
+				}
 				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = 0.0F;
 			}
@@ -1294,13 +1302,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 next = current.add(add);
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			// stabilize vertical drift during active horizontal control, but allow intentional vertical input
-			boolean verticalInput = Math.abs(intended.y) > 0.15D;
-			if (!verticalInput) {
-				smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
-			}
-		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
@@ -1360,13 +1361,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 next = current.add(add);
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			// stabilize vertical drift during active horizontal control, but allow intentional vertical input
-			boolean verticalInput = Math.abs(intended.y) > 0.15D;
-			if (!verticalInput) {
-				smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
-			}
-		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
