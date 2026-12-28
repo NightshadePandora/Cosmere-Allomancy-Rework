@@ -65,8 +65,8 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			AllomancyManifestation manifest = (AllomancyManifestation) (this.isPush
 					? AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.STEEL).get()
 					: AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.IRON).get());
-			if (manifest == null || !manifest.isActive((ISpiritweb) cap)) return;
-			if (manifest instanceof AllomancyIronSteel ironSteel && ((ISpiritweb) cap).getState(ironSteel) == 0) return;
+			if (manifest == null || !manifest.isActive((ISpiritweb) cap)) { leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot reject inactive"); return; }
+			if (manifest instanceof AllomancyIronSteel ironSteel && ((ISpiritweb) cap).getState(ironSteel) == 0) { leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot reject state0"); return; }
 
 			Vec3 intended = new Vec3(this.dx, this.dy, this.dz);
 			if (intended.lengthSqr() < 1.0E-6) return;
@@ -113,10 +113,14 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				double dot = moveDir.dot(intended);
 				all.add(new Cand(anchor, moveDir, d, dot));
 			}
-			if (all.isEmpty()) return;
+			if (all.isEmpty()) {
+				leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot no anchors in range");
+				return;
+			}
 			// Anchors validate availability; launch follows intended direction.
 			Vec3 launchDir = intended.normalize();
 			double burst = this.burst;
+			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + all.size() + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
 			if (launchDir.y > 0.2) y = Math.max(y, 0.45);

@@ -599,6 +599,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					dir = dir.normalize();
 					lastSlingshotTick = level.getGameTime();
 					double burst = 1.8 * ((double) flightPushStrengthPct / 100.0);
+					CosmereAPI.logger.info("[AllomancyDebug] slingshot send dir=" + dir + " burst=" + burst + " nearGround=" + nearGround);
 					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
 				}
 			}
@@ -941,8 +942,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			{
 				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
 				double y = motion.y + 0.02D;
-				// damp sudden drops for smoother flight; still falls (no hover)
-				if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
+				// smooth sudden drops for controllable flight; still falls (no hover toggle)
+				if (y < -0.20D) y = motion.y * 0.6D;
+				else if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
 				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = Math.min(player.fallDistance, 2.0F);
 			}
