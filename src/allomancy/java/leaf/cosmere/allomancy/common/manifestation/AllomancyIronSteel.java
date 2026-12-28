@@ -372,20 +372,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
-			// client-side prediction for smoother Steel Flight (server remains authoritative)
-			if (steelFlightControl) {
-				Vec3 blendedDir = intendedDir;
-				if (blendedDir.lengthSqr() > 1.0E-6) {
-					blendedDir = blendedDir.normalize();
-					Vec3 cur = player.getDeltaMovement();
-					Vec3 add = blendedDir.scale(0.08D * ((double) flightPushStrengthPct / 100.0D));
-					if (!isWithinGroundDistance(player, 1.5D)) add = add.add(0.0D, 0.03D, 0.0D);
-					Vec3 next = cur.add(add);
-					double max = 1.6D;
-					if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
-					player.setDeltaMovement(next);
-				}
-			}
 			boolean didMovementSelection = false;
 			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
@@ -620,6 +606,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					CosmereAPI.logger.info("[AllomancyDebug] slingshot blocked: not near ground");
 				} else {
 					Vec3 dir = computeClientIntendedDirection(player);
+					if (dir.lengthSqr() < 1.0E-6) {
+						// fallback to look direction if movement input wasn't readable
+						dir = player.getLookAngle();
+						if (dir.lengthSqr() > 1.0E-6) dir = new Vec3(dir.x, 0.0, dir.z);
+					}
 					if (dir.lengthSqr() > 1.0E-6) {
 						dir = dir.normalize();
 						lastSlingshotTick = level.getGameTime();
