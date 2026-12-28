@@ -114,29 +114,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				all.add(new Cand(anchor, moveDir, d, dot));
 			}
 			if (all.isEmpty()) return;
-			all.sort(Comparator.comparingDouble((Cand c) -> c.align).reversed());
-			ArrayList<Cand> selected = new ArrayList<>();
-			for (Cand cand : all)
-			{
-				if (cand.align > 0.0 && selected.size() < 6) selected.add(cand);
-			}
-			if (selected.isEmpty() && !all.isEmpty() && all.get(0).align > -0.25) selected.add(all.get(0));
-			if (selected.isEmpty()) return;
-
-			ArrayList<Vec3> forces = new ArrayList<>();
-			for (Cand cand : selected)
-			{
-				double distanceFactor = Math.max(0.35, 1.8 - cand.dist / Math.max(1.0, range));
-				double horiz = Math.sqrt((cand.anchor.x - origin.x) * (cand.anchor.x - origin.x) + (cand.anchor.z - origin.z) * (cand.anchor.z - origin.z));
-				// don't nerf underfoot anchors too hard; slingshot commonly launches from nearby floor metal
-				double close = horiz < 1.25 ? 0.6 : (horiz < 2.0 ? 0.8 : 1.0);
-				forces.add(cand.forceDir.scale(distanceFactor * close));
-			}
-			double[] w = solve(forces, intended);
-			Vec3 solved = Vec3.ZERO;
-			for (int i = 0; i < forces.size(); ++i) solved = solved.add(forces.get(i).scale(w[i]));
 			// Anchors validate availability; launch follows intended direction.
-			if (selected.isEmpty()) return;
 			Vec3 launchDir = intended.normalize();
 			double burst = this.burst;
 			Vec3 v = sender.getDeltaMovement();

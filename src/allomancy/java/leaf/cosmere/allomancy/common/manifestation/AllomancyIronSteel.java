@@ -940,9 +940,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (steelFlightState && !isWithinGroundDistance(player, 1.5D))
 			{
 				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
-				player.setDeltaMovement(motion.x, motion.y + 0.02D, motion.z);
+				double y = motion.y + 0.02D;
+				// damp sudden drops for smoother flight; still falls (no hover)
+				if (y < -0.08D) y = (y + (-0.08D)) * 0.5D;
+				player.setDeltaMovement(motion.x, y, motion.z);
 				player.fallDistance = Math.min(player.fallDistance, 2.0F);
-				player.hurtMarked = true;
 			}
 		}
 		else
@@ -963,11 +965,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private void performEffectServer(ISpiritweb cap)
 	{
-		if (cap.getLiving().tickCount % 3 == 0)
-		{
-			return;
-		}
-
 		//perform the entity move thing.
 		SpiritwebCapability data = (SpiritwebCapability) cap;
 		//todo change this. We shouldn't be setting data on the manifestation base
@@ -1205,12 +1202,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			totalW += w;
 		}
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
-		Vec3 blended = total.normalize();
+		Vec3 blendedDir = total.normalize();
 		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
-		Vec3 add = living.getDeltaMovement().add(blended.scale(shortenFactor));
+		Vec3 current = living.getDeltaMovement();
+		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		// smooth blend to reduce jitter
+		Vec3 smoothed = current.lerp(desired, 0.45D);
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(smoothed, 1.2F));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 	}
@@ -1254,12 +1255,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			totalW += w;
 		}
 		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
-		Vec3 blended = total.normalize();
+		Vec3 blendedDir = total.normalize();
 		double shortenFactor = (isPush ? 0.18D : 0.22D) * forceMultiplier * Math.min(1.0D, totalW);
-		Vec3 add = living.getDeltaMovement().add(blended.scale(shortenFactor));
+		Vec3 current = living.getDeltaMovement();
+		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		// smooth blend to reduce jitter
+		Vec3 smoothed = current.lerp(desired, 0.45D);
 		living.stopRiding();
-		living.setDeltaMovement(VectorHelper.ClampMagnitude(add, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight));
+		living.setDeltaMovement(VectorHelper.ClampMagnitude(smoothed, 1.2F));
 		living.hurtMarked = true;
 		if (living instanceof Player player) player.fallDistance = Math.min(player.fallDistance, 1);
 
