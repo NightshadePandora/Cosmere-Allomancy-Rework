@@ -1291,26 +1291,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double forceMultiplier = Mth.clamp(pushStrengthPct, 5, 100) / 100.0D * getBurnMultiplier(data);
 		// Tune via flight/precision push strength sliders (user target baseline: 23%).
 
-		Vec3 total = Vec3.ZERO;
+		// Use real anchor push vectors (RMB feel), weighted by solver to steer toward intended direction.
+		Vec3 current = living.getDeltaMovement();
+		Vec3 next = current;
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double totalW = 0.0D;
 		for (int i = 0; i < forces.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
-			double along = Math.max(0.0D, forces.get(i).dot(intended));
-			total = total.add(intended.scale(w * (0.6D + 0.4D * along)));
+			Vec3 dir = forces.get(i); // actual anchor direction
+			double shortenFactor = (isPush ? 0.2D : 0.4D) * forceMultiplier * w;
+			Vec3 add = next.add(dir.scale(shortenFactor));
+			next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			totalW += w;
 		}
-		if (totalW <= 1.0E-6 || total.lengthSqr() < 1.0E-8) return;
-
-		Vec3 blendedDir = total.normalize();
-		// same base formula as RMB push (moveEntityTowards)
-		double shortenFactor = (isPush ? 0.2D : 0.4D) * forceMultiplier * Math.min(1.0D, totalW);
-		Vec3 current = living.getDeltaMovement();
-		Vec3 add = current.add(blendedDir.scale(shortenFactor));
-		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-
-		// RMB-like application (direct), steered by solved anchor direction.
-		Vec3 next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		if (totalW <= 1.0E-6) return;
 
 		// Prevent downward drift during active horizontal control (no vertical input).
 		boolean activeHorizontalControl = Math.abs(intended.x) + Math.abs(intended.z) > 1.0E-4 && Math.abs(intended.y) <= 0.35D;
