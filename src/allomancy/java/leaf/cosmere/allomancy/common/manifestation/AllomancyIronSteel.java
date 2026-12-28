@@ -384,7 +384,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 							Vec3 moveDir = isPush ? origin.subtract(pos.getCenter()) : pos.getCenter().subtract(origin);
 							if (moveDir.lengthSqr() < 1.0E-6) continue;
 							double dot = moveDir.normalize().dot(intendedDir);
-							if (dot > 0.05D) { hasAnchorSupport = true; break; }
+							if (dot > 0.15D) { hasAnchorSupport = true; break; }
 						}
 						if (!hasAnchorSupport) {
 							for (Entity ent : level.getEntities(player, player.getBoundingBox().inflate(getRange(cap)), e -> !e.isSpectator())) {
@@ -393,7 +393,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 								Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
 								if (moveDir.lengthSqr() < 1.0E-6) continue;
 								double dot = moveDir.normalize().dot(intendedDir);
-								if (dot > 0.05D) { hasAnchorSupport = true; break; }
+								if (dot > 0.15D) { hasAnchorSupport = true; break; }
 							}
 						}
 					} finally {
@@ -434,7 +434,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						moveDir = moveDir.normalize();
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
-						double threshold = pureVertical ? 0.25 : 0.45;
+						double threshold = pureVertical ? 0.20 : 0.30;
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 					}
@@ -450,26 +450,30 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						moveDir = moveDir.normalize();
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
-						double threshold = pureVertical ? 0.25 : 0.45;
+						double threshold = pureVertical ? 0.20 : 0.30;
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
 					if (scored.isEmpty() && !scanResult.foundBlocks.isEmpty()) {
-						BlockPos nearest = null; double bestD = Double.MAX_VALUE;
+						BlockPos nearest = null; double bestD = Double.MAX_VALUE; double bestDot = -999;
 						for (BlockPos pos : scanResult.foundBlocks) {
-							double d = pos.getCenter().distanceToSqr(origin);
-							if (d < bestD) { bestD = d; nearest = pos; }
+							Vec3 target = pos.getCenter();
+							Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
+							if (moveDir.lengthSqr() < 1.0E-6) continue;
+							double dot = moveDir.normalize().dot(intendedDir);
+							double d = target.distanceToSqr(origin);
+							if (dot > bestDot || (Math.abs(dot - bestDot) < 0.001 && d < bestD)) { bestDot = dot; bestD = d; nearest = pos; }
 						}
-						if (nearest != null) {
+						if (nearest != null && bestDot > 0.10) {
 							Vec3 target = nearest.getCenter();
 							Vec3 moveDir = isPush ? origin.subtract(target) : target.subtract(origin);
-							if (moveDir.lengthSqr() > 1.0E-6) { double dot = moveDir.normalize().dot(intendedDir); if (dot > 0.20) scored.add(new ScoredAnchor(nearest, null, dot, moveDir.normalize())); }
+							if (moveDir.lengthSqr() > 1.0E-6) scored.add(new ScoredAnchor(nearest, null, bestDot, moveDir.normalize()));
 						}
 					}
 					scored.sort((a,b) -> Double.compare(b.score, a.score));
 					List<BlockPos> newBlocks = new ArrayList<>();
 					List<Integer> newEntities = new ArrayList<>();
-					int max = 8;
+					int max = 24;
 					for (ScoredAnchor a : scored) {
 						if (a.blockPos != null && newBlocks.size() < max) newBlocks.add(a.blockPos);
 						if (a.entityId != null && newEntities.size() < max) newEntities.add(a.entityId);
@@ -479,6 +483,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						blocks.clear(); blocks.addAll(newBlocks);
 						entities.clear(); entities.addAll(newEntities);
 						hasChanged = true;
+						didMovementSelection = true;
+					} else if (steelFlightControl && (!blocks.isEmpty() || !entities.isEmpty())) {
+						// hysteresis: keep previous anchors briefly to avoid random full-stops
 						didMovementSelection = true;
 					}
 					// if nothing matched intended direction, fall back to normal closest-target selection
@@ -1247,7 +1254,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			dir = dir.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= 0.05D) continue; // do not push off anchors that don't help intended direction
+			if (dot <= 0.15D) continue; // do not push off anchors that don't help intended direction
 			valid.add(pos);
 			forces.add(dir);
 		}
@@ -1306,7 +1313,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			dir = dir.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= 0.05D) continue;
+			if (dot <= 0.15D) continue;
 			valid.add(targetEntity);
 			forces.add(dir);
 		}
