@@ -1103,10 +1103,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private Vec3 computeClientIntendedDirection(Player player)
 	{
 		if (!(player instanceof net.minecraft.client.player.LocalPlayer lp)) return Vec3.ZERO;
-		// Relative to player body yaw (not camera/look pitch).
-		float yaw = player.yBodyRot;
-		Vec3 flatForward = Vec3.directionFromRotation(0.0F, yaw);
-		flatForward = new Vec3(flatForward.x, 0.0, flatForward.z);
+		// Relative to player's looking angle (camera yaw), not body yaw.
+		Vec3 look = player.getLookAngle();
+		Vec3 flatForward = new Vec3(look.x, 0.0, look.z);
 		if (flatForward.lengthSqr() < 1.0E-6) {
 			flatForward = Vec3.directionFromRotation(0.0F, player.getYRot());
 		}
@@ -1220,7 +1219,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.02D, 0.0D);
+			desired = desired.add(0.0D, 0.03D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
@@ -1277,7 +1276,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 desired = current.add(blendedDir.scale(shortenFactor));
 		// small upward correction during steel pushes to prevent random drop (no hover toggle)
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			desired = desired.add(0.0D, 0.02D, 0.0D);
+			desired = desired.add(0.0D, 0.03D, 0.0D);
 		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		desired = desired.multiply(adjustedWeight, adjustedWeight, adjustedWeight);
