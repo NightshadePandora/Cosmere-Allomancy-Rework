@@ -1294,7 +1294,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
 			Vec3 dir = forces.get(i); // actual anchor direction
-			double shortenFactor = (isPush ? 0.2D : 0.4D) * forceMultiplier * w;
+			double shortenFactor = (isPush ? 0.25D : 0.45D) * forceMultiplier * w;
 			Vec3 add = next.add(dir.scale(shortenFactor));
 			next = VectorHelper.ClampMagnitude(add, 1).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			totalW += w;
