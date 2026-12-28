@@ -368,6 +368,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
 		Vec3 intendedDir = ((!isPush && ironClimb) || (isPush && steelFlight)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
+		if (isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !isWithinGroundDistance(player, 1.5D)) {
+			intendedDir = intendedDir.add(0.0D, -0.20D, 0.0D);
+			if (intendedDir.lengthSqr() > 1.0E-6) intendedDir = intendedDir.normalize();
+		}
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
 		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
@@ -680,6 +684,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			CompoundTag nbt = new CompoundTag();
 			if ((!isPush && ironClimb) || (isPush && steelFlight)) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
+				if (isPush && steelFlight && intendedDirSend.lengthSqr() > 1.0E-6 && !isWithinGroundDistance(player, 1.5D)) {
+					intendedDirSend = intendedDirSend.add(0.0D, -0.20D, 0.0D);
+					if (intendedDirSend.lengthSqr() > 1.0E-6) intendedDirSend = intendedDirSend.normalize();
+				}
 				if (intendedDirSend.lengthSqr() > 1.0E-6) {
 					nbt.putDouble("intendedDirX", intendedDirSend.x);
 					nbt.putDouble("intendedDirY", intendedDirSend.y);
@@ -1250,6 +1258,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
 		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
+		// sustained Steel Flight: bias slightly downward so anchors below are used to counter gravity
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			intended = intended.add(0.0D, -0.20D, 0.0D);
+			if (intended.lengthSqr() > 1.0E-6) intended = intended.normalize();
+		}
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
 
@@ -1283,10 +1296,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// active movement-control in Steel Flight: cancel gravity drift while controls are pressed
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.06D, 0.0D);
-		}
+		// no gravity compensation; sustained flight should counter gravity via anchor pushes
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
@@ -1310,6 +1320,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
 		if (intended.lengthSqr() < 1.0E-6) return;
 		intended = intended.normalize();
+		// sustained Steel Flight: bias slightly downward so anchors below are used to counter gravity
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			intended = intended.add(0.0D, -0.20D, 0.0D);
+			if (intended.lengthSqr() > 1.0E-6) intended = intended.normalize();
+		}
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
 
@@ -1345,10 +1360,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// active movement-control in Steel Flight: cancel gravity drift while controls are pressed
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.06D, 0.0D);
-		}
+		// no gravity compensation; sustained flight should counter gravity via anchor pushes
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
