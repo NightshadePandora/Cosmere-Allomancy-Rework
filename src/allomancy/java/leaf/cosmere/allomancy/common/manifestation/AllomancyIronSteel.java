@@ -1295,8 +1295,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			// stabilize vertical velocity during active control (cancel drift without upward thrust)
-			smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
+			// stabilize vertical drift during active horizontal control, but allow intentional vertical input
+			boolean verticalInput = Math.abs(intended.y) > 0.15D;
+			if (!verticalInput) {
+				smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
+			}
 		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
@@ -1358,8 +1361,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
 		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			// stabilize vertical velocity during active control (cancel drift without upward thrust)
-			smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
+			// stabilize vertical drift during active horizontal control, but allow intentional vertical input
+			boolean verticalInput = Math.abs(intended.y) > 0.15D;
+			if (!verticalInput) {
+				smoothY = Mth.lerp(0.8D, smoothY, 0.0D);
+			}
 		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
