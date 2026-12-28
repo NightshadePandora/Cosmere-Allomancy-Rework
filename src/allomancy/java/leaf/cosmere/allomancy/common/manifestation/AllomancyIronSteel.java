@@ -1275,7 +1275,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// no extra upward correction; gravity/anchors handle vertical motion
+		// small upward correction during steel pushes to prevent drift/drop (no hover toggle)
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			add = add.add(0.0D, 0.03D, 0.0D);
+		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
@@ -1334,7 +1337,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// no extra upward correction; gravity/anchors handle vertical motion
+		// small upward correction during steel pushes to prevent drift/drop (no hover toggle)
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			add = add.add(0.0D, 0.03D, 0.0D);
+		}
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.

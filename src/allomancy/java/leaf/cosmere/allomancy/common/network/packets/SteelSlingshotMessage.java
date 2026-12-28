@@ -126,6 +126,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			if (launchDir.y > 0.2) y = Math.max(y, 0.45);
 			sender.setDeltaMovement(v.x + launchDir.x * burst, y, v.z + launchDir.z * burst);
 			sender.hurtMarked = true;
+			sender.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(sender));
 			sender.fallDistance = 0.0f;
 		}));
 		context.setPacketHandled(true);
