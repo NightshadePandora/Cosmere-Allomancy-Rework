@@ -1287,16 +1287,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward compensation during active Steel Flight control (smooth, no hover toggle)
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.06D, 0.0D);
-		}
+		// active Steel Flight control: stabilize vertical velocity (no upward thrust, no drift)
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
 		Vec3 next = current.add(add);
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			// stabilize vertical velocity during active control (cancel drift without upward thrust)
+			smoothY = Mth.lerp(0.8D, smoothY, current.y);
+		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
@@ -1349,16 +1350,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double shortenFactor = (isPush ? 0.10D : 0.14D) * forceMultiplier * Math.min(1.0D, totalW);
 		Vec3 current = living.getDeltaMovement();
 		Vec3 add = blendedDir.scale(shortenFactor);
-		// small upward compensation during active Steel Flight control (smooth, no hover toggle)
-		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
-			add = add.add(0.0D, 0.06D, 0.0D);
-		}
+		// active Steel Flight control: stabilize vertical velocity (no upward thrust, no drift)
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		add = add.scale(adjustedWeight);
 		// Preserve momentum: add impulse, don't replace/lerp toward a hard target.
 		Vec3 next = current.add(add);
 		// smooth vertical to reduce jitter/rigidity
 		double smoothY = Mth.lerp(0.35D, current.y, next.y);
+		if (isPush && data.getState(this) == 1 && !isWithinGroundDistance(living, 1.5D)) {
+			// stabilize vertical velocity during active control (cancel drift without upward thrust)
+			smoothY = Mth.lerp(0.8D, smoothY, current.y);
+		}
 		next = new Vec3(next.x, smoothY, next.z);
 		double max = isPush ? 1.6D : 1.4D;
 		if (next.lengthSqr() > max * max) next = next.normalize().scale(max);
