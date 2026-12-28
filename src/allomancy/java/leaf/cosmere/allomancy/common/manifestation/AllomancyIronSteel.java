@@ -439,7 +439,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					scored.sort((a,b) -> Double.compare(b.score, a.score));
 					List<BlockPos> newBlocks = new ArrayList<>();
 					List<Integer> newEntities = new ArrayList<>();
-					int max = 24;
+					int max = 8; // fewer anchors = smoother/stabler combined force
 					for (ScoredAnchor a : scored) {
 						if (a.blockPos != null && newBlocks.size() < max) newBlocks.add(a.blockPos);
 						if (a.entityId != null && newEntities.size() < max) newEntities.add(a.entityId);
@@ -462,7 +462,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				}
 			}
 
-			if (!didMovementSelection)
+			// State 0 (Precision) only: legacy crosshair-target push/pull. State 1 uses movement/rope anchors.
+			if (!didMovementSelection && cap.getState(this) == 0)
 			{
 				boolean hitEntity = false;
 				Entity entityHitResult = null;
@@ -621,7 +622,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			wasMoveKeyDownClient = movePressed;
 			wasUpDownClient = up; wasDownDownClient = down; wasLeftDownClient = left; wasRightDownClient = right; wasJumpDownClient = jump; wasShiftDownClient = shift;
 			wasCtrlDownClient = ctrlDown;
-			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -2.5, 0.0));
+			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -3.0, 0.0));
 			// Ctrl must be held; slingshot triggers on fresh movement-key press.
 			if (ctrlDown && freshMovePress && level.getGameTime() - lastSlingshotTick > 10L) {
 				if (!nearGround) {
@@ -1281,6 +1282,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (totalW <= 1.0E-6) return;
 		// higher cap preserves momentum; gravity/drag provide natural limits
 		Vec3 next = VectorHelper.ClampMagnitude(current.add(accum), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		// Smooth velocity change to reduce anchor-switch jitter while preserving momentum.
+		next = current.add(next.subtract(current).scale(0.45D));
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 
