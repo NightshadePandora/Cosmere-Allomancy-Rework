@@ -381,8 +381,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
-		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
-		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
+		boolean ironClimbControl = ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
+		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || ironClimbControl)
 		{
 			boolean didMovementSelection = false;
 			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
