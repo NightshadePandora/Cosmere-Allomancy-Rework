@@ -886,7 +886,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (dist > getRange(data)) return;
 		Vec3 dir = diff.normalize();
 
-		double strengthFactor = strengthPct / 100.0D;
+		double strengthFactor = Mth.clamp(strengthPct, 5, 100) / 100.0D;
+		double forceMultiplier = strengthFactor * getBurnMultiplier(data);
 		double base = (isPush ? 0.22D : 0.35D) * strengthFactor;
 		base *= (1.0D + Math.min(2.0D, getStrength(data, false) * 0.05D));
 		base *= getSteelMovementWeightFactor(player);
@@ -1333,8 +1334,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStepXZ = align < -0.1D ? 0.12D : 0.08D; // halved accel, same top speed
-		double maxStepY = align < -0.1D ? 0.12D : 0.075D; // halved vertical accel, smoother
+		double maxStepXZ = align < -0.1D ? 0.20D : 0.08D; // quick correction, gentle normal accel
+		double maxStepY = align < -0.1D ? 0.28D : 0.075D; // fast recovery/correction, smooth normal vertical
 		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 		double dy = Mth.clamp(delta.y, -maxStepY, maxStepY);
