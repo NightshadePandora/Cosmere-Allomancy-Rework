@@ -818,7 +818,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (isPush && data.driftActive && data.getState(this) == 1)
 		{
 			Vec3 dm = player.getDeltaMovement();
-			player.setDeltaMovement(dm.multiply(0.75D, 0.85D, 0.75D));
+			// Conservation of energy: preserve momentum (very low drag)
+			double vx = dm.x * 0.995D;
+			double vz = dm.z * 0.995D;
+			double vy = dm.y * 0.99D;
+			// Greatly reduced gravity (glide), but not hover
+			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) { vy += 0.06D; }
+			player.setDeltaMovement(vx, vy, vz);
 			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
 		}
