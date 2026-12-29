@@ -1298,13 +1298,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.00D : 1.35D) * forceMultiplier * support;
 		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// Smooth velocity change to reduce jitter while preserving momentum.
-		// Respond faster when fighting current velocity (recovery/turning), smoother when continuing.
+		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
 		Vec3 delta = desired.subtract(current);
-		double curSpeed = current.length();
-		double align = (curSpeed > 1.0E-4 && delta.lengthSqr() > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double blend = align < -0.1D ? 0.85D : 0.60D;
-		Vec3 next = current.add(delta.scale(blend));
+		double maxStep = 0.22D;
+		double dLen = delta.length();
+		if (dLen > maxStep) delta = delta.scale(maxStep / dLen);
+		Vec3 next = current.add(delta);
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 		living.stopRiding();
