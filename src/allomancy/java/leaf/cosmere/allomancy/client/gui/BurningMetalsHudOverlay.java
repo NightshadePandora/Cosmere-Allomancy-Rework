@@ -26,6 +26,7 @@ public class BurningMetalsHudOverlay implements IGuiOverlay
 {
 	public static final BurningMetalsHudOverlay INSTANCE = new BurningMetalsHudOverlay();
 	private static final Metals.MetalType[] ORDER = Metals.MetalType.values();
+	private static double smoothedSpeed = 0.0D;
 
 	@Override
 	public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int screenWidth, int screenHeight)
@@ -72,7 +73,8 @@ public class BurningMetalsHudOverlay implements IGuiOverlay
 				if (metal == Metals.MetalType.IRON || metal == Metals.MetalType.STEEL)
 				{
 					double speed = player.getDeltaMovement().length();
-					float fill = (float) Mth.clamp(speed / 1.2D, 0.0D, 1.0D);
+					smoothedSpeed += (speed - smoothedSpeed) * 0.12D; // gradual ramp
+					float fill = (float) Mth.clamp(smoothedSpeed / 1.0D, 0.0D, 1.0D); // slightly lower cap
 					int fillR = innerR + Math.round((outerR - innerR) * fill);
 					int g = (int) Mth.clamp(190 - (fill * 150), 30, 190);
 					int rv = (int) Mth.clamp(130 + (fill * 125), 100, 255);
