@@ -1308,7 +1308,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
 		// Stronger group support follows intended direction more cleanly.
-		double anchorInfluence = 0.20D * (1.0D - (support * 0.5D)); // group support enables intended-direction movement
+		double anchorInfluence = 0.08D * (1.0D - (support * 0.5D)); // anchors gate/support; intended direction leads
 		Vec3 intendedForMove = intendedN;
 		// Slight upward bias for lateral movement to keep flight line straighter (still anchor-gated by support).
 		if (Math.abs(intendedN.y) < 0.15D && (Math.abs(intendedN.x) + Math.abs(intendedN.z)) > 0.1D) {
@@ -1326,8 +1326,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStepXZ = align < -0.1D ? 0.30D : 0.20D; // less lateral momentum, same top speed
-		double maxStepY = align < -0.1D ? 0.28D : 0.18D; // smoother vertical momentum, less rigid
+		double maxStepXZ = align < -0.1D ? 0.24D : 0.16D; // less accel, same top speed (harder to reach)
+		double maxStepY = align < -0.1D ? 0.24D : 0.15D; // smoother/less explosive vertical control
 		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 		double dy = Mth.clamp(delta.y, -maxStepY, maxStepY);

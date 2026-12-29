@@ -141,7 +141,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D)));
 			if (support < 0.08D) return;
 			Vec3 anchorDir = combinedAnchorDir.normalize();
-			double anchorInfluence = 0.20D * (1.0D - (support * 0.5D)); // group support enables intended-direction movement
+			double anchorInfluence = 0.08D * (1.0D - (support * 0.5D)); // anchors gate/support; intended direction leads
 			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
 			if (launchDir.lengthSqr() < 1.0E-6) launchDir = anchorDir;
 			launchDir = launchDir.normalize();
