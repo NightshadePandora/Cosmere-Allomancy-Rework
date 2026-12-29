@@ -814,7 +814,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!(living instanceof Player player)) return;
 		final boolean otherBurning = isOtherMetalBurning(data);
 
-		// Drift (toggle): coast/glide in Steel Flight (state 1). Anchor-gated by normal flight impulses.
+		// Drift (toggle): coast/glide in Steel Flight (state 1).
 		if (isPush && data.driftActive && data.getState(this) == 1)
 		{
 			Vec3 dm = player.getDeltaMovement();
@@ -822,15 +822,24 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double vx = dm.x * 1.09D;
 			double vz = dm.z * 1.09D;
 			double vy = dm.y;
-			// Greatly reduced gravity (glide), but not hover; compensate vanilla gravity/drag
+			// Greatly reduced gravity (glide) with slight sink so it doesn't float upward
 			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) {
-				vy += 0.085D; // near-cancel gravity for glide, slight sink remains
+				vy += 0.076D;
+			}
+			// Small trajectory adjustment only (no anchor thrust) so momentum is preserved
+			Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+			if (intended.lengthSqr() > 1.0E-6) {
+				intended = intended.normalize();
+				double steer = 0.012D;
+				vx += intended.x * steer;
+				vy += intended.y * steer * 0.6D;
+				vz += intended.z * steer;
 			}
 			// cap to avoid runaway from drag compensation
 			double h = Math.sqrt(vx * vx + vz * vz);
 			double maxH = 3.5D;
 			if (h > maxH) { double s = maxH / h; vx *= s; vz *= s; }
-			vy = Mth.clamp(vy, -1.5D, 1.5D);
+			vy = Mth.clamp(vy, -1.2D, 1.2D);
 			player.setDeltaMovement(vx, vy, vz);
 			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
@@ -1085,15 +1094,26 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
 		final boolean hasRopeAnchor = data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1 || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
 
+		boolean driftingNow = isPush && data.driftActive && data.getState(this) == 1;
 		if (!blocks.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
-			else pushpullBlocks(data);
+			if (driftingNow) {
+				// Drift: preserve momentum, no anchor push/pull impulses.
+			} else if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) {
+				pushpullBlocksWeighted(data);
+			} else {
+				pushpullBlocks(data);
+			}
 		}
 		if (!entities.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
-			else pushpullEntities(data);
+			if (driftingNow) {
+				// Drift: preserve momentum, no anchor push/pull impulses.
+			} else if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) {
+				pushpullEntitiesWeighted(data);
+			} else {
+				pushpullEntities(data);
+			}
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
