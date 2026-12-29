@@ -183,6 +183,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		return push ? ropePushStrengthClient : ropePullStrengthClient;
 	}
 
+	public double getAllomanticStrength(leaf.cosmere.common.cap.entity.SpiritwebCapability data) { return Math.max(1.0D, getStrength(data, false)); }
+
 	public static int getFlightPushStrengthPct() { return flightPushStrengthPct; }
 	public static int getPrecisionPushStrengthPct() { return precisionPushStrengthPct; }
 	public static void adjustFlightPushStrengthPct(int delta) { flightPushStrengthPct = Mth.clamp(flightPushStrengthPct + delta, 5, 100); }
@@ -1012,12 +1014,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 motion = player.getDeltaMovement();
 		if (isPush)
 		{
-			// Steel Flight default notes: 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
+			// Steel Flight: 75% gravity while airborne in Steel Flight (no 1.5-block dead zone), no hover toggle.
 			boolean steelFlightState = data.getState(this) == 1;
-			boolean airborne = !isWithinGroundDistance(player, 1.5D);
-			if (steelFlightState && airborne)
+			if (steelFlightState)
 			{
-				// Steel Flight default notes: 75% gravity only when airborne >1.5 blocks above ground; no hover toggle.
+				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
 				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
 				double y = motion.y + 0.02D;
 				// mild damping for controllable fall, but no artificial hover clamp
@@ -1314,7 +1315,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
 		// Stronger group support follows intended direction more cleanly.
-		double anchorInfluence = 0.08D * (1.0D - (support * 0.5D)); // anchors gate/support; intended direction leads
+		double anchorInfluence = 0.0D; // anchors gate/support only; intended direction leads (no course-pull)
 		Vec3 intendedForMove = intendedN;
 		// Slight upward bias for lateral movement to keep flight line straighter (still anchor-gated by support).
 		if (Math.abs(intendedN.y) < 0.15D && (Math.abs(intendedN.x) + Math.abs(intendedN.z)) > 0.1D) {

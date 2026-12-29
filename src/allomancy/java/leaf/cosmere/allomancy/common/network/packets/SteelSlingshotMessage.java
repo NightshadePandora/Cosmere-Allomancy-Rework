@@ -140,16 +140,11 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			// Group support: many anchors working together; not tied to one anchor.
 			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D)));
 			if (support < 0.04D) return;
-			Vec3 anchorDir = combinedAnchorDir.normalize();
-			double anchorInfluence = 0.08D * (1.0D - (support * 0.5D)); // anchors gate/support; intended direction leads
-			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
-			if (launchDir.lengthSqr() < 1.0E-6) launchDir = anchorDir;
-			launchDir = launchDir.normalize();
-			// Preserve intended vertical component so W+Space doesn't get flattened into a ground skim.
-			if (intendedN.y > 0.15D && launchDir.y < intendedN.y * 0.7D) {
-				launchDir = new Vec3(launchDir.x, Math.max(launchDir.y, intendedN.y * 0.7D), launchDir.z).normalize();
-			}
-			double burst = this.burst * Math.max(0.35D, support);
+			// Anchors gate/support only; intended direction leads (no course-pull).
+			Vec3 launchDir = intendedN;
+			double strength = 1.0D;
+			if (manifest instanceof AllomancyIronSteel is) strength = is.getAllomanticStrength((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
+			double burst = this.burst * Math.max(0.35D, support) * (0.75D + (strength * 0.0625D));
 			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
