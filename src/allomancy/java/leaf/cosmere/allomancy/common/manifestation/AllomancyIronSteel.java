@@ -1265,29 +1265,37 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double forceMultiplier = Mth.clamp(pushStrengthPct, 5, 100) / 100.0D * getBurnMultiplier(data);
 		// Tune via flight/precision push strength sliders (user target baseline: 23%).
 
-		// Use real anchor push vectors (RMB feel), weighted by solver to steer toward intended direction.
-		// Accumulate all anchor forces then apply once for smoother momentum-preserving flight.
+		// One smooth push (not per-anchor impulses): anchors gate/shape force, preserving "1 push" feel.
 		Vec3 current = living.getDeltaMovement();
-		Vec3 accum = Vec3.ZERO;
-		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		Vec3 combinedAnchorDir = Vec3.ZERO;
 		double totalW = 0.0D;
 		for (int i = 0; i < forces.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
-			Vec3 dir = forces.get(i); // actual anchor direction
-			double shortenFactor = (isPush ? 0.85D : 1.20D) * forceMultiplier * w;
-			accum = accum.add(dir.scale(shortenFactor));
+			combinedAnchorDir = combinedAnchorDir.add(forces.get(i).normalize().scale(w));
 			totalW += w;
 		}
-		if (totalW <= 1.0E-6) return;
-		// higher cap preserves momentum; gravity/drag provide natural limits
-		Vec3 next = VectorHelper.ClampMagnitude(current.add(accum), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// Smooth velocity change to reduce anchor-switch jitter while preserving momentum.
-		// Blend kept moderate; force scaled up to compensate so flight still has lift.
+		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6) return;
+
+		// Support = how well real anchors can produce force in the intended direction.
+		double support = Mth.clamp(combinedAnchorDir.length(), 0.0D, 1.0D);
+		if (support < 0.05D) return; // no real anchor support -> no free flight
+		Vec3 anchorDir = combinedAnchorDir.normalize();
+
+		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
+		Vec3 intendedN = intended.normalize();
+		double anchorInfluence = 0.35D;
+		Vec3 finalDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
+		if (finalDir.lengthSqr() < 1.0E-6) finalDir = anchorDir;
+		finalDir = finalDir.normalize();
+
+		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
+		double base = (isPush ? 0.85D : 1.20D) * forceMultiplier * support;
+		Vec3 next = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+		// Smooth velocity change to reduce jitter while preserving momentum.
 		next = current.add(next.subtract(current).scale(0.60D));
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
-
 		living.stopRiding();
 		living.setDeltaMovement(next);
 		living.hurtMarked = true;
