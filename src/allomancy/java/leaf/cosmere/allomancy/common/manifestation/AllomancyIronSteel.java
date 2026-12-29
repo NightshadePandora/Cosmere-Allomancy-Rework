@@ -96,6 +96,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static boolean wasShiftDownClient = false;
 	private static long lastFlightAnchorSelectionTick = -999L;
 	private static long lastFlightAnchorFoundTick = -999L;
+	private static boolean driftToggledClient = false;
+	private static boolean wasPushKeyDownForDrift = false;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -340,8 +342,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
 		// Iron: Ctrl+Pull keybind = charged catapult (hold to charge).
 		boolean catapultCharging = !isPush && ctrlDown && keyDown;
-		// Push keybind + sustained-flight = Drift.
-		boolean drift = isPush && steelFlight && keyDown && !ctrlDown;
+		// Push keybind + sustained-flight = Drift (toggle).
+		boolean drift = false;
+		if (isPush && steelFlight) {
+			if (keyDown && !wasPushKeyDownForDrift && !ctrlDown) {
+				driftToggledClient = !driftToggledClient;
+				player.displayClientMessage(Component.literal("Drift: " + (driftToggledClient ? "ON" : "OFF")), true);
+			}
+			drift = driftToggledClient;
+		} else if (isPush) {
+			driftToggledClient = false;
+		}
+		if (isPush) wasPushKeyDownForDrift = keyDown;
 		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
 		boolean lock = otherBurning && mc.options.keyAttack.isDown() && mc.options.keyUse.isDown();
 
@@ -802,7 +814,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!(living instanceof Player player)) return;
 		final boolean otherBurning = isOtherMetalBurning(data);
 
-		// Drift: Push keybind + sustained-flight (Steel state 1)
+		// Drift (toggle): coast/glide in Steel Flight (state 1)
 		if (isPush && data.driftActive && data.getState(this) == 1)
 		{
 			Vec3 dm = player.getDeltaMovement();
@@ -853,7 +865,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		applyRope(data);
 
-		if (isPush) data.driftActive = false;
+		// Drift is a toggle (client-controlled). Disable if not in Steel Flight.
+		if (isPush && data.driftActive && data.getState(this) != 1) data.driftActive = false;
 		data.braceActive = false;
 		data.lockActive = false;
 	}
@@ -1329,6 +1342,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
+		// Drift: greatly reduced control (small trajectory adjustments only)
+		if (isPush && data.driftActive && data.getState(this) == 1) base *= 0.15D;
 		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
 		Vec3 delta = desired.subtract(current);
