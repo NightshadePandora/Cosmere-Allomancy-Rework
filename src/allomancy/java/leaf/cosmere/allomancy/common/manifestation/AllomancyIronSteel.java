@@ -823,7 +823,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double vz = dm.z * 0.995D;
 			double vy = dm.y * 0.99D;
 			// Greatly reduced gravity (glide), but not hover
-			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) { vy += 0.06D; }
+			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) { vy += 0.055D; }
+			// Small trajectory adjustment only (no anchor thrust) so momentum is preserved
+			Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+			if (intended.lengthSqr() > 1.0E-6) {
+				intended = intended.normalize();
+				double steer = 0.015D;
+				vx += intended.x * steer;
+				vy += intended.y * steer * 0.8D;
+				vz += intended.z * steer;
+			}
 			player.setDeltaMovement(vx, vy, vz);
 			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
@@ -1039,13 +1048,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean steelFlightState = data.getState(this) == 1;
 			if (steelFlightState)
 			{
-				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
-				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
-				double y = motion.y + 0.02D;
-				// mild damping for controllable fall, but no artificial hover clamp
-				if (y < -0.35D) y = motion.y * 0.85D;
-				player.setDeltaMovement(motion.x, y, motion.z);
-				player.fallDistance = 0.0F;
+				if (data.driftActive) {
+					// Drift handles its own glide physics; avoid double gravity compensation.
+					player.fallDistance = 0.0F;
+				} else {
+					// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
+					double y = motion.y + 0.02D;
+					// mild damping for controllable fall, but no artificial hover clamp
+					if (y < -0.35D) y = motion.y * 0.85D;
+					player.setDeltaMovement(motion.x, y, motion.z);
+					player.fallDistance = 0.0F;
+				}
 			}
 		}
 		else
@@ -1074,15 +1087,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
 		final boolean hasRopeAnchor = data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1 || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
 
+		boolean driftingNow = isPush && data.driftActive && data.getState(this) == 1;
 		if (!blocks.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
-			else pushpullBlocks(data);
+			if (!driftingNow && (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6))) pushpullBlocksWeighted(data);
+			else if (!driftingNow) pushpullBlocks(data);
+			// drifting: skip anchor push/pull impulses (preserve momentum)
 		}
 		if (!entities.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
-			else pushpullEntities(data);
+			if (!driftingNow && (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6))) pushpullEntitiesWeighted(data);
+			else if (!driftingNow) pushpullEntities(data);
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
