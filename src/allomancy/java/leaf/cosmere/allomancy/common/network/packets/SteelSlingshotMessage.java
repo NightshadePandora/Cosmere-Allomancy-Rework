@@ -148,7 +148,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				strength = is.getAllomanticStrength((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
 				burn = is.getBurnMultiplierPublic((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
 			}
-			double burst = this.burst * Math.max(0.35D, support) * (0.75D + (strength * 0.0625D)) * burn;
+			double burst = this.burst * Math.max(0.35D, support) * (0.75D + (strength * (0.5D / 12.0D))) * burn; // rescaled: strength 12 ~= old 8
 			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
