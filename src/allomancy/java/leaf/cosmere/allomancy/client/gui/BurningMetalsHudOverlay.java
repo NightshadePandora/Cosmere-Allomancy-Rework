@@ -100,11 +100,13 @@ public class BurningMetalsHudOverlay implements IGuiOverlay
 				// slice divider (distinct)
 				drawSlice(graphics, cx, cy, innerR, outerR, start - 0.015, start + 0.015, 0xFFDAA520);
 
-				// metal glyph icon (same size, tinted by metal color)
+				// metal glyph icon (25% smaller), tinted by metal color
 				ResourceLocation icon = new ResourceLocation("allomancy", "textures/icon/allomancy/" + metal.getName() + ".png");
 				int iconR = innerR + ((outerR - innerR) / 2);
-				int ix = cx + (int) (Math.cos(mid) * iconR) - 8;
-				int iy = cy + (int) (Math.sin(mid) * iconR) - 8;
+				int iconSize = 12;
+				int iconHalf = iconSize / 2;
+				int ix = cx + (int) (Math.cos(mid) * iconR) - iconHalf;
+				int iy = cy + (int) (Math.sin(mid) * iconR) - iconHalf;
 				try {
 					java.awt.Color c = metal.getColor();
 					float rr = c.getRed() / 255.0F;
@@ -113,12 +115,12 @@ public class BurningMetalsHudOverlay implements IGuiOverlay
 					RenderSystem.enableBlend();
 					RenderSystem.defaultBlendFunc();
 					RenderSystem.setShaderColor(rr, gg, bb, 1.0F);
-					graphics.blit(icon, ix, iy, 0, 0, 16, 16, 16, 16);
+					graphics.blit(icon, ix, iy, 0, 0, iconSize, iconSize, iconSize, iconSize);
 					RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 				} catch (Throwable t) {
 					RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 					String s = metal.getName().substring(0, 1).toUpperCase();
-					graphics.drawString(mc.font, s, ix + 5, iy + 4, 0xFFE7D7B0, false);
+					graphics.drawString(mc.font, s, ix + 3, iy + 2, 0xFFE7D7B0, false);
 				}
 			}
 

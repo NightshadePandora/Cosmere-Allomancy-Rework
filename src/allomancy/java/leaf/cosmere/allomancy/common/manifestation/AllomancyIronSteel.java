@@ -95,6 +95,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static boolean wasJumpDownClient = false;
 	private static boolean wasShiftDownClient = false;
 	private static long lastFlightAnchorSelectionTick = -999L;
+	private static long lastFlightAnchorFoundTick = -999L;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -448,6 +449,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					}
 					if (!newBlocks.isEmpty() || !newEntities.isEmpty()) {
 						long now = player.level().getGameTime();
+						lastFlightAnchorFoundTick = now;
 						boolean canReplace = (now - lastFlightAnchorSelectionTick) >= 4 || (blocks.isEmpty() && entities.isEmpty());
 						if (canReplace) {
 							blocks.clear(); blocks.addAll(newBlocks);
@@ -457,12 +459,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						}
 						didMovementSelection = true;
 					} else if ((steelFlightControl || ironClimbControl) && (!blocks.isEmpty() || !entities.isEmpty())) {
-						// hysteresis: keep previous anchors briefly to avoid random full-stops
-						didMovementSelection = true;
+						// hysteresis: keep previous anchors briefly to avoid random full-stops/drops
+						long now = player.level().getGameTime();
+						if (now - lastFlightAnchorFoundTick <= 8) {
+							didMovementSelection = true; // keep using last good anchors
+						} else {
+							if (!blocks.isEmpty()) { blocks.clear(); hasChanged = true; }
+							if (!entities.isEmpty()) { entities.clear(); hasChanged = true; }
+							didMovementSelection = true;
+						}
 					} else if (steelFlightControl || ironClimbControl) {
-						// no supporting anchors -> clear stale anchors (prevents front/stale pushes)
-						if (!blocks.isEmpty()) { blocks.clear(); hasChanged = true; }
-						if (!entities.isEmpty()) { entities.clear(); hasChanged = true; }
+						// no supporting anchors and none cached
 						didMovementSelection = true;
 					}
 					// if nothing matched intended direction, fall back to normal closest-target selection
