@@ -1272,7 +1272,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			dir = dir.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= 0.15D) continue; // do not push off anchors that don't help intended direction
+			if (dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
 			forces.add(dir);
 		}
 		applyWeightedFlightImpulse(data, living, intended, forces, weight);
@@ -1372,7 +1372,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (dir.lengthSqr() < 1.0E-6) continue;
 			dir = dir.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= 0.15D) continue;
+			if (dot <= -0.05D) continue;
 			valid.add(targetEntity);
 			forces.add(dir);
 		}

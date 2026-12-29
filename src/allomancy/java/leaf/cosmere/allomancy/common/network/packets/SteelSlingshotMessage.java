@@ -115,7 +115,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			}
 			// Follow same anchor-gated system: only anchors that actually support intended direction count.
 			ArrayList<Cand> supporting = new ArrayList<>();
-			for (Cand c : all) if (c.align > 0.15D) supporting.add(c);
+			for (Cand c : all) if (c.align > -0.05D) supporting.add(c);
 			if (supporting.isEmpty()) {
 				leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot no supporting anchors");
 				return;
