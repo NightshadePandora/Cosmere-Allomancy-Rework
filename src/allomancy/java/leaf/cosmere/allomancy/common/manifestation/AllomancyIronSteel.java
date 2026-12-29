@@ -1307,14 +1307,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		finalDir = finalDir.normalize();
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		double base = (isPush ? 1.25D : 1.60D) * forceMultiplier * support;
+		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
 		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
 		Vec3 delta = desired.subtract(current);
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStep = align < -0.1D ? 0.38D : 0.28D; // faster recovery/turning, still smooth (not dampened)
+		double maxStep = align < -0.1D ? 0.34D : 0.24D; // smoother accel cap, compensated by higher base
 		if (dLen > maxStep) delta = delta.scale(maxStep / dLen);
 		Vec3 next = current.add(delta);
 

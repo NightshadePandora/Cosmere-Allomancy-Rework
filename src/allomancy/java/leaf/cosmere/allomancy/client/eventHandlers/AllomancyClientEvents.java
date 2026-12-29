@@ -32,6 +32,7 @@ import java.util.Optional;
 public class AllomancyClientEvents
 {
 	private static int hudRefreshTicks = 0;
+	private static boolean wasDead = false;
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void onRecipesUpdated(final RecipesUpdatedEvent event)
@@ -91,12 +92,18 @@ public class AllomancyClientEvents
 	{
 		if (event.phase != TickEvent.Phase.END) return;
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player != null && mc.player.isDeadOrDying() && hudRefreshTicks <= 0) {
+		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;
+		if (dead) {
+			wasDead = true;
+			if (hudRefreshTicks <= 0) scheduleHudRefresh(true);
+		} else if (wasDead && mc.player != null) {
+			wasDead = false;
 			scheduleHudRefresh(true);
 		}
 		if (hudRefreshTicks <= 0) return;
 		hudRefreshTicks--;
-		refreshHud(hudRefreshTicks == 0);
+		// refresh every tick while recovering to fight HUD freeze after respawn/death screen
+		refreshHud(true);
 	}
 
 	@SubscribeEvent
@@ -175,6 +182,13 @@ public class AllomancyClientEvents
 	private static void refreshHud(boolean hardReset)
 	{
 		try {
+			if (hardReset) {
+				// Root cause of freeze: SpiritwebHandling caches stale spiritweb across death/respawn.
+				try {
+					Class<?> sh = Class.forName("me.verdi_shade.alternative_cosmere_hud.SpiritwebHandling");
+					tryResetHudField(sh, "spiritweb", null);
+				} catch (Throwable ignored) {}
+			}
 			Class<?> c = Class.forName("me.verdi_shade.alternative_cosmere_hud.HudPersistentData");
 			if (hardReset) {
 				try { c.getMethod("setAllomancySelectedPair", int.class).invoke(null, 0); } catch (Throwable ignored) {}
