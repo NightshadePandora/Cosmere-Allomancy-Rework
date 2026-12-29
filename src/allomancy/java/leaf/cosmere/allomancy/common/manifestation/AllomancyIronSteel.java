@@ -1336,8 +1336,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
 		// Tuned separately but intended to feel equal in all 3 dimensions (vertical fights gravity).
-		double maxStepXZ = align < -0.1D ? 0.18D : 0.07D;
-		double maxStepY  = align < -0.1D ? 0.28D : 0.12D;
+		double maxStepXZ = align < -0.1D ? 0.26D : 0.07D;
+		double maxStepY  = align < -0.1D ? 0.36D : 0.12D;
 		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 		double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
