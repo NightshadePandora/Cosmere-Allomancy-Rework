@@ -96,8 +96,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static boolean wasShiftDownClient = false;
 	private static long lastFlightAnchorSelectionTick = -999L;
 	private static long lastFlightAnchorFoundTick = -999L;
-	private static boolean driftToggledClient = false;
-	private static boolean wasPushKeyDownForDrift = false;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -342,18 +340,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
 		// Iron: Ctrl+Pull keybind = charged catapult (hold to charge).
 		boolean catapultCharging = !isPush && ctrlDown && keyDown;
-		// Push keybind + sustained-flight = Drift (toggle).
-		boolean drift = false;
-		if (isPush && steelFlight) {
-			if (keyDown && !wasPushKeyDownForDrift && !ctrlDown) {
-				driftToggledClient = !driftToggledClient;
-				player.displayClientMessage(Component.literal("Drift: " + (driftToggledClient ? "ON" : "OFF")), true);
-			}
-			drift = driftToggledClient;
-		} else if (isPush) {
-			driftToggledClient = false;
-		}
-		if (isPush) wasPushKeyDownForDrift = keyDown;
+		// Drift removed for now (will revisit).
 		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
 		boolean lock = otherBurning && mc.options.keyAttack.isDown() && mc.options.keyUse.isDown();
 
@@ -395,11 +382,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
-		boolean driftAnchorMode = isPush && steelFlight && driftToggledClient;
-		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || driftAnchorMode)
+		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
 		{
 			boolean didMovementSelection = false;
-			if ((ironClimbControl || steelFlightControl || driftAnchorMode) && IronSteelLinesThread.getInstance() != null) {
+			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
 				try {
 					List<ScoredAnchor> scored = new ArrayList<>();
@@ -407,7 +393,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					double keepRange = maxRange * 0.9;
 					double applyRange = maxRange * 0.75;
 					Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
-					boolean driftNoDir = driftAnchorMode && intendedDir.lengthSqr() < 1.0E-6;
 					for (BlockPos pos : scanResult.foundBlocks) {
 						Vec3 target = pos.getCenter();
 						double dist = target.distanceTo(origin);
@@ -420,7 +405,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
-						if (driftNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 					}
@@ -437,7 +421,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
-						if (driftNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
@@ -650,7 +633,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		if (steelJump) hasChanged = true;
-		if (drift || brace || lock) hasChanged = true;
+		if (brace || lock) hasChanged = true;
 
 		// Ported slingshot trigger (Steel Flight state, fresh movement press near ground)
 		if (isPush && cap.getState(this) == 1) {
@@ -717,7 +700,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					.ifPresent(inbt1 -> nbt.put(isPush ? "pushBlocks" : "pullBlocks", inbt1));
 			nbt.putIntArray(isPush ? "pushEntities" : "pullEntities", entities);
 			nbt.putInt("weight", IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getWeight() : 0);
-			nbt.putBoolean("drift", drift);
 			nbt.putBoolean("brace", brace);
 			nbt.putBoolean("lock", lock);
 			nbt.putBoolean("steelJump", steelJump);
@@ -818,41 +800,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!(living instanceof Player player)) return;
 		final boolean otherBurning = isOtherMetalBurning(data);
 
-		// Drift (toggle): coast/glide in Steel Flight (state 1), anchor-gated.
-		boolean hasDriftAnchors = !data.pushBlocks.isEmpty() || !data.pushEntities.isEmpty() || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
-		if (isPush && data.driftActive && data.getState(this) == 1 && !hasDriftAnchors) {
-			// keep toggle state but don't apply glide without anchors; client will refresh anchors
-		}
-		if (isPush && data.driftActive && data.getState(this) == 1 && hasDriftAnchors)
-		{
-			Vec3 dm = player.getDeltaMovement();
-			// Conservation of energy: preserve momentum by compensating vanilla air drag (~0.91 horiz, ~0.98 vert)
-			double vx = dm.x * 1.09D;
-			double vz = dm.z * 1.09D;
-			double vy = dm.y;
-			// Greatly reduced gravity (glide) with slight sink so it doesn't float upward
-			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) {
-				vy += 0.076D;
-			}
-			// Small trajectory adjustment only (no anchor thrust) so momentum is preserved
-			Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
-			if (intended.lengthSqr() > 1.0E-6) {
-				intended = intended.normalize();
-				double steer = 0.012D;
-				vx += intended.x * steer;
-				vy += intended.y * steer * 0.6D;
-				vz += intended.z * steer;
-			}
-			// cap to avoid runaway from drag compensation
-			double h = Math.sqrt(vx * vx + vz * vz);
-			double maxH = 3.5D;
-			if (h > maxH) { double s = maxH / h; vx *= s; vz *= s; }
-			vy = Mth.clamp(vy, -1.2D, 1.2D);
-			player.setDeltaMovement(vx, vy, vz);
-			player.fallDistance = 0.0F;
-			player.hurtMarked = true;
-		}
-
 		// Steel-jump: Ctrl+Jump (steel side). Uses push anchors; if both burning uses pull anchors too.
 		if (isPush && data.steelJumpRequested)
 		{
@@ -895,8 +842,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		applyRope(data);
 
-		// Drift is a toggle (client-controlled). Disable if not in Steel Flight.
-		if (isPush && data.driftActive && data.getState(this) != 1) data.driftActive = false;
 		data.braceActive = false;
 		data.lockActive = false;
 	}
@@ -1063,17 +1008,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			boolean steelFlightState = data.getState(this) == 1;
 			if (steelFlightState)
 			{
-				if (data.driftActive) {
-					// Drift handles its own glide physics; avoid double gravity compensation.
-					player.fallDistance = 0.0F;
-				} else {
-					// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
-					double y = motion.y + 0.02D;
-					// mild damping for controllable fall, but no artificial hover clamp
-					if (y < -0.35D) y = motion.y * 0.85D;
-					player.setDeltaMovement(motion.x, y, motion.z);
-					player.fallDistance = 0.0F;
-				}
+				// Counter ~25% of vanilla gravity for 75% effective gravity while airborne.
+				double y = motion.y + 0.02D;
+				// mild damping for controllable fall, but no artificial hover clamp
+				if (y < -0.35D) y = motion.y * 0.85D;
+				player.setDeltaMovement(motion.x, y, motion.z);
+				player.fallDistance = 0.0F;
 			}
 		}
 		else
@@ -1102,26 +1042,15 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
 		final boolean hasRopeAnchor = data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1 || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
 
-		boolean driftingNow = isPush && data.driftActive && data.getState(this) == 1;
 		if (!blocks.isEmpty())
 		{
-			if (driftingNow) {
-				// Drift: preserve momentum, no anchor push/pull impulses.
-			} else if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) {
-				pushpullBlocksWeighted(data);
-			} else {
-				pushpullBlocks(data);
-			}
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
+			else pushpullBlocks(data);
 		}
 		if (!entities.isEmpty())
 		{
-			if (driftingNow) {
-				// Drift: preserve momentum, no anchor push/pull impulses.
-			} else if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) {
-				pushpullEntitiesWeighted(data);
-			} else {
-				pushpullEntities(data);
-			}
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
+			else pushpullEntities(data);
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
@@ -1387,13 +1316,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		boolean drifting = isPush && data.driftActive && data.getState(this) == 1;
-		// Drift: greatly reduced control (small trajectory adjustments only), preserve momentum
-		if (drifting) {
-			base *= 0.08D;
-			// steer toward intended direction, not anchor-pull direction
-			finalDir = intendedN;
-		}
 		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
 		Vec3 delta = desired.subtract(current);
