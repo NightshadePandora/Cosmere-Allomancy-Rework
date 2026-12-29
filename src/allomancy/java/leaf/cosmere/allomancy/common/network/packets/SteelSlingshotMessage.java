@@ -113,17 +113,33 @@ public class SteelSlingshotMessage implements ICosmerePacket
 				double dot = moveDir.dot(intended);
 				all.add(new Cand(anchor, moveDir, d, dot));
 			}
-			if (all.isEmpty()) {
-				leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot no anchors in range");
+			// Follow same anchor-gated system: only anchors that actually support intended direction count.
+			ArrayList<Cand> supporting = new ArrayList<>();
+			for (Cand c : all) if (c.align > 0.15D) supporting.add(c);
+			if (supporting.isEmpty()) {
+				leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot no supporting anchors");
 				return;
 			}
-			// Anchors validate availability; launch follows intended direction.
-			Vec3 launchDir = intended.normalize();
-			double burst = this.burst;
-			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + all.size() + " burst=" + burst + " dir=" + launchDir);
+			List<Vec3> forces = new ArrayList<>();
+			for (Cand c : supporting) forces.add(c.forceDir);
+			double[] w = solve(forces, intended);
+			Vec3 combinedAnchorDir = Vec3.ZERO;
+			double totalW = 0.0D;
+			for (int i = 0; i < forces.size(); i++) { if (w[i] <= 1.0E-4) continue; combinedAnchorDir = combinedAnchorDir.add(forces.get(i).normalize().scale(w[i])); totalW += w[i]; }
+			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6) return;
+			double support = Math.max(0.0D, Math.min(1.0D, combinedAnchorDir.length()));
+			if (support < 0.05D) return;
+			Vec3 anchorDir = combinedAnchorDir.normalize();
+			Vec3 intendedN = intended.normalize();
+			double anchorInfluence = 0.35D;
+			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
+			if (launchDir.lengthSqr() < 1.0E-6) launchDir = anchorDir;
+			launchDir = launchDir.normalize();
+			double burst = this.burst * support;
+			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
-			if (launchDir.y > 0.2) y = Math.max(y, 0.45);
+			if (launchDir.y > 0.2) y = Math.max(y, 0.45 * support);
 			sender.setDeltaMovement(v.x + launchDir.x * burst, y, v.z + launchDir.z * burst);
 			sender.hurtMarked = true;
 			sender.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(sender));
