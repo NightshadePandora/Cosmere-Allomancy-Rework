@@ -395,10 +395,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ironClimbControl = ironClimb && !isPush && effectiveKeyDown && intendedDir.lengthSqr() > 1.0E-6;
-		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl)
+		boolean driftAnchorMode = isPush && steelFlight && driftToggledClient;
+		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || driftAnchorMode)
 		{
 			boolean didMovementSelection = false;
-			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
+			if ((ironClimbControl || steelFlightControl || driftAnchorMode) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
 				try {
 					List<ScoredAnchor> scored = new ArrayList<>();
@@ -406,6 +407,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					double keepRange = maxRange * 0.9;
 					double applyRange = maxRange * 0.75;
 					Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+					boolean driftNoDir = driftAnchorMode && intendedDir.lengthSqr() < 1.0E-6;
 					for (BlockPos pos : scanResult.foundBlocks) {
 						Vec3 target = pos.getCenter();
 						double dist = target.distanceTo(origin);
@@ -418,6 +420,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
+						if (driftNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 					}
@@ -434,6 +437,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
+						if (driftNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
@@ -814,8 +818,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!(living instanceof Player player)) return;
 		final boolean otherBurning = isOtherMetalBurning(data);
 
-		// Drift (toggle): coast/glide in Steel Flight (state 1).
-		if (isPush && data.driftActive && data.getState(this) == 1)
+		// Drift (toggle): coast/glide in Steel Flight (state 1), anchor-gated.
+		boolean hasDriftAnchors = !data.pushBlocks.isEmpty() || !data.pushEntities.isEmpty() || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
+		if (isPush && data.driftActive && data.getState(this) == 1 && !hasDriftAnchors) {
+			// keep toggle state but don't apply glide without anchors; client will refresh anchors
+		}
+		if (isPush && data.driftActive && data.getState(this) == 1 && hasDriftAnchors)
 		{
 			Vec3 dm = player.getDeltaMovement();
 			// Conservation of energy: preserve momentum by compensating vanilla air drag (~0.91 horiz, ~0.98 vert)
