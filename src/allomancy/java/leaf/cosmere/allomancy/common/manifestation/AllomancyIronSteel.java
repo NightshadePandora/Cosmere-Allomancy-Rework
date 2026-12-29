@@ -184,6 +184,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	}
 
 	public double getAllomanticStrength(leaf.cosmere.common.cap.entity.SpiritwebCapability data) { return Math.max(1.0D, getStrength(data, false)); }
+	public double getBurnMultiplierPublic(leaf.cosmere.common.cap.entity.SpiritwebCapability data) { return getBurnMultiplier(data); }
 
 	public static int getFlightPushStrengthPct() { return flightPushStrengthPct; }
 	public static int getPrecisionPushStrengthPct() { return precisionPushStrengthPct; }

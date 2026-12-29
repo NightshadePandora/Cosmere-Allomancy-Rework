@@ -72,7 +72,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			if (intended.lengthSqr() < 1.0E-6) return;
 			intended = intended.normalize();
 
-			double range = ((AllomancyIronSteel) manifest).getRange((ISpiritweb) cap) * 0.75;
+			double range = ((AllomancyIronSteel) manifest).getRange((ISpiritweb) cap);
 			Vec3 origin = sender.position().add(0.0, sender.getBbHeight() * 0.5, 0.0);
 			ArrayList<Cand> all = new ArrayList<>();
 			BlockPos center = sender.blockPosition();
@@ -139,12 +139,16 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 			// Group support: many anchors working together; not tied to one anchor.
 			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D)));
-			if (support < 0.04D) return;
+			if (support < 0.03D) return;
 			// Anchors gate/support only; intended direction leads (no course-pull).
 			Vec3 launchDir = intendedN;
 			double strength = 1.0D;
-			if (manifest instanceof AllomancyIronSteel is) strength = is.getAllomanticStrength((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
-			double burst = this.burst * Math.max(0.35D, support) * (0.75D + (strength * 0.0625D));
+			double burn = 1.0D;
+			if (manifest instanceof AllomancyIronSteel is) {
+				strength = is.getAllomanticStrength((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
+				burn = is.getBurnMultiplierPublic((leaf.cosmere.common.cap.entity.SpiritwebCapability) cap);
+			}
+			double burst = this.burst * Math.max(0.35D, support) * (0.75D + (strength * 0.0625D)) * burn;
 			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
