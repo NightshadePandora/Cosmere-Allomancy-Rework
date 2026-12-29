@@ -461,7 +461,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					} else if ((steelFlightControl || ironClimbControl) && (!blocks.isEmpty() || !entities.isEmpty())) {
 						// hysteresis: keep previous anchors briefly to avoid random full-stops/drops
 						long now = player.level().getGameTime();
-						if (now - lastFlightAnchorFoundTick <= 8) {
+						if (now - lastFlightAnchorFoundTick <= 12) {
 							didMovementSelection = true; // keep using last good anchors
 						} else {
 							if (!blocks.isEmpty()) { blocks.clear(); hasChanged = true; }
@@ -478,6 +478,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				} finally {
 					IronSteelLinesThread.getInstance().releaseScanResult();
 				}
+			}
+
+			// Small client-side steering nudge for mid-air responsiveness (server remains authoritative).
+			if (steelFlightControl && didMovementSelection && (!blocks.isEmpty() || !entities.isEmpty()) && intendedDir.lengthSqr() > 1.0E-6) {
+				Vec3 cur = player.getDeltaMovement();
+				player.setDeltaMovement(cur.add(intendedDir.normalize().scale(0.012D * ((double) flightPushStrengthPct / 100.0D))));
 			}
 
 			// State 0 (Precision) only: legacy crosshair-target push/pull. State 1 uses movement/rope anchors.
@@ -1326,8 +1332,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStepXZ = align < -0.1D ? 0.24D : 0.16D; // less accel, same top speed (harder to reach)
-		double maxStepY = align < -0.1D ? 0.24D : 0.15D; // smoother/less explosive vertical control
+		double maxStepXZ = align < -0.1D ? 0.12D : 0.08D; // halved accel, same top speed
+		double maxStepY = align < -0.1D ? 0.12D : 0.075D; // halved vertical accel, smoother
 		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 		double dy = Mth.clamp(delta.y, -maxStepY, maxStepY);

@@ -139,7 +139,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 			// Group support: many anchors working together; not tied to one anchor.
 			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D)));
-			if (support < 0.08D) return;
+			if (support < 0.04D) return;
 			Vec3 anchorDir = combinedAnchorDir.normalize();
 			double anchorInfluence = 0.08D * (1.0D - (support * 0.5D)); // anchors gate/support; intended direction leads
 			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
@@ -149,7 +149,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			if (intendedN.y > 0.15D && launchDir.y < intendedN.y * 0.7D) {
 				launchDir = new Vec3(launchDir.x, Math.max(launchDir.y, intendedN.y * 0.7D), launchDir.z).normalize();
 			}
-			double burst = this.burst * support;
+			double burst = this.burst * Math.max(0.35D, support);
 			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
