@@ -649,7 +649,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			wasMoveKeyDownClient = movePressed;
 			wasUpDownClient = up; wasDownDownClient = down; wasLeftDownClient = left; wasRightDownClient = right; wasJumpDownClient = jump; wasShiftDownClient = shift;
 			wasCtrlDownClient = ctrlDown;
-			boolean nearGround = player.onGround() || !level.noCollision(player, player.getBoundingBox().move(0.0, -3.0, 0.0));
+			boolean nearGround = true; // ground restriction removed
 			// Ctrl must be held; slingshot triggers on fresh movement-key press.
 			if (ctrlDown && freshMovePress && level.getGameTime() - lastSlingshotTick > 10L) {
 				if (!nearGround) {
@@ -665,7 +665,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						dir = dir.normalize();
 						lastSlingshotTick = level.getGameTime();
 						double burst = 2.2 * ((double) flightPushStrengthPct / 100.0);
-						CosmereAPI.logger.info("[AllomancyDebug] slingshot send dir=" + dir + " burst=" + burst + " nearGround=" + nearGround);
+						CosmereAPI.logger.info("[AllomancyDebug] slingshot send dir=" + dir + " burst=" + burst);
 						Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SteelSlingshotMessage(dir.x, dir.y, dir.z, true, burst));
 					} else {
 						CosmereAPI.logger.info("[AllomancyDebug] slingshot blocked: no intended dir");
