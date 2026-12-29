@@ -818,12 +818,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (isPush && data.driftActive && data.getState(this) == 1)
 		{
 			Vec3 dm = player.getDeltaMovement();
-			// Conservation of energy: preserve momentum (very low drag)
-			double vx = dm.x * 0.995D;
-			double vz = dm.z * 0.995D;
-			double vy = dm.y * 0.99D;
-			// Greatly reduced gravity (glide), but not hover
-			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) { vy += 0.055D; }
+			// Conservation of energy: preserve momentum by compensating vanilla air drag (~0.91 horiz, ~0.98 vert)
+			double vx = dm.x * 1.09D;
+			double vz = dm.z * 1.09D;
+			double vy = dm.y;
+			// Greatly reduced gravity (glide), but not hover; compensate vanilla gravity/drag
+			if (!player.onGround() && !player.isInWater() && !player.isFallFlying() && !player.onClimbable()) {
+				vy += 0.085D; // near-cancel gravity for glide, slight sink remains
+			}
 			// Small trajectory adjustment only (no anchor thrust) so momentum is preserved
 			Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
 			if (intended.lengthSqr() > 1.0E-6) {
@@ -833,6 +835,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				vy += intended.y * steer * 0.8D;
 				vz += intended.z * steer;
 			}
+			// cap to avoid runaway from drag compensation
+			double h = Math.sqrt(vx * vx + vz * vz);
+			double maxH = 3.5D;
+			if (h > maxH) { double s = maxH / h; vx *= s; vz *= s; }
+			vy = Mth.clamp(vy, -1.5D, 1.5D);
 			player.setDeltaMovement(vx, vy, vz);
 			player.fallDistance = 0.0F;
 			player.hurtMarked = true;
