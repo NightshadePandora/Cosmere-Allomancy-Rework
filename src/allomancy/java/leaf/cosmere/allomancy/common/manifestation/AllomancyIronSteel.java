@@ -456,8 +456,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 							hasChanged = true;
 						}
 						didMovementSelection = true;
-					} else if (steelFlightControl && (!blocks.isEmpty() || !entities.isEmpty())) {
+					} else if ((steelFlightControl || ironClimbControl) && (!blocks.isEmpty() || !entities.isEmpty())) {
 						// hysteresis: keep previous anchors briefly to avoid random full-stops
+						didMovementSelection = true;
+					} else if (steelFlightControl || ironClimbControl) {
+						// no supporting anchors -> clear stale anchors (prevents front/stale pushes)
+						if (!blocks.isEmpty()) { blocks.clear(); hasChanged = true; }
+						if (!entities.isEmpty()) { entities.clear(); hasChanged = true; }
 						didMovementSelection = true;
 					}
 					// if nothing matched intended direction, fall back to normal closest-target selection
@@ -1290,7 +1295,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 
 		// Group support: many anchors working together increase support; one weak anchor is weaker.
-		double support = Mth.clamp(alignSum * Math.min(1.0D, supportCount / 3.0D), 0.0D, 1.0D);
+		double support = Mth.clamp(alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D), 0.0D, 1.0D);
 		if (support < 0.08D) return; // no real anchor support -> no free flight
 		Vec3 anchorDir = combinedAnchorDir.normalize();
 
@@ -1302,14 +1307,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		finalDir = finalDir.normalize();
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
-		double base = (isPush ? 1.10D : 1.45D) * forceMultiplier * support;
+		double base = (isPush ? 1.20D : 1.55D) * forceMultiplier * support;
 		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
 		Vec3 delta = desired.subtract(current);
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStep = align < -0.1D ? 0.32D : 0.22D; // faster recovery/turning, still smooth
+		double maxStep = align < -0.1D ? 0.30D : 0.20D; // faster recovery/turning, still smooth
 		if (dLen > maxStep) delta = delta.scale(maxStep / dLen);
 		Vec3 next = current.add(delta);
 

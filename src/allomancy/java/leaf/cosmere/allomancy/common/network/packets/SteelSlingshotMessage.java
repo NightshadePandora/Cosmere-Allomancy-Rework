@@ -138,7 +138,7 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			}
 			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 			// Group support: many anchors working together; not tied to one anchor.
-			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, supportCount / 3.0D)));
+			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D)));
 			if (support < 0.08D) return;
 			Vec3 anchorDir = combinedAnchorDir.normalize();
 			double anchorInfluence = 0.35D * (1.0D - (support * 0.35D));
