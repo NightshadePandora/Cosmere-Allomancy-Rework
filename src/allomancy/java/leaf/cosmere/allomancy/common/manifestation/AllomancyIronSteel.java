@@ -94,6 +94,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	private static boolean wasRightDownClient = false;
 	private static boolean wasJumpDownClient = false;
 	private static boolean wasShiftDownClient = false;
+	private static long lastFlightAnchorSelectionTick = -999L;
 
 	// ported flight/strength state (from session snapshot)
 	private boolean lastMovePressed = false;
@@ -446,9 +447,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						if (newBlocks.size() >= max && newEntities.size() >= max) break;
 					}
 					if (!newBlocks.isEmpty() || !newEntities.isEmpty()) {
-						blocks.clear(); blocks.addAll(newBlocks);
-						entities.clear(); entities.addAll(newEntities);
-						hasChanged = true;
+						long now = player.level().getGameTime();
+						boolean canReplace = (now - lastFlightAnchorSelectionTick) >= 4 || (blocks.isEmpty() && entities.isEmpty());
+						if (canReplace) {
+							blocks.clear(); blocks.addAll(newBlocks);
+							entities.clear(); entities.addAll(newEntities);
+							lastFlightAnchorSelectionTick = now;
+							hasChanged = true;
+						}
 						didMovementSelection = true;
 					} else if (steelFlightControl && (!blocks.isEmpty() || !entities.isEmpty())) {
 						// hysteresis: keep previous anchors briefly to avoid random full-stops
