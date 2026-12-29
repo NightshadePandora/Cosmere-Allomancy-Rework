@@ -440,7 +440,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					scored.sort((a,b) -> Double.compare(b.score, a.score));
 					List<BlockPos> newBlocks = new ArrayList<>();
 					List<Integer> newEntities = new ArrayList<>();
-					int max = 8; // fewer anchors = smoother/stabler combined force
+					int max = 12; // enough anchors to work together, still stable
 					for (ScoredAnchor a : scored) {
 						if (a.blockPos != null && newBlocks.size() < max) newBlocks.add(a.blockPos);
 						if (a.entityId != null && newEntities.size() < max) newEntities.add(a.entityId);
@@ -1273,24 +1273,30 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// One smooth push (not per-anchor impulses): anchors gate/shape force, preserving "1 push" feel.
 		Vec3 current = living.getDeltaMovement();
+		Vec3 intendedN = intended.normalize();
 		Vec3 combinedAnchorDir = Vec3.ZERO;
 		double totalW = 0.0D;
+		double alignSum = 0.0D;
+		int supportCount = 0;
 		for (int i = 0; i < forces.size(); i++) {
 			double w = ws[i];
 			if (w <= 1.0E-4) continue;
-			combinedAnchorDir = combinedAnchorDir.add(forces.get(i).normalize().scale(w));
+			Vec3 n = forces.get(i).normalize();
+			combinedAnchorDir = combinedAnchorDir.add(n.scale(w));
+			alignSum += w * Math.max(0.0D, n.dot(intendedN));
 			totalW += w;
+			supportCount++;
 		}
-		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6) return;
+		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 
-		// Support = how well real anchors can produce force in the intended direction.
-		double support = Mth.clamp(combinedAnchorDir.length(), 0.0D, 1.0D);
-		if (support < 0.05D) return; // no real anchor support -> no free flight
+		// Group support: many anchors working together increase support; one weak anchor is weaker.
+		double support = Mth.clamp(alignSum * Math.min(1.0D, supportCount / 3.0D), 0.0D, 1.0D);
+		if (support < 0.08D) return; // no real anchor support -> no free flight
 		Vec3 anchorDir = combinedAnchorDir.normalize();
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
-		Vec3 intendedN = intended.normalize();
-		double anchorInfluence = 0.35D;
+		// Stronger group support follows intended direction more cleanly.
+		double anchorInfluence = 0.35D * (1.0D - (support * 0.35D));
 		Vec3 finalDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
 		if (finalDir.lengthSqr() < 1.0E-6) finalDir = anchorDir;
 		finalDir = finalDir.normalize();

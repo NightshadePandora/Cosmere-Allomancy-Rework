@@ -123,15 +123,25 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			List<Vec3> forces = new ArrayList<>();
 			for (Cand c : supporting) forces.add(c.forceDir);
 			double[] w = solve(forces, intended);
+			Vec3 intendedN = intended.normalize();
 			Vec3 combinedAnchorDir = Vec3.ZERO;
 			double totalW = 0.0D;
-			for (int i = 0; i < forces.size(); i++) { if (w[i] <= 1.0E-4) continue; combinedAnchorDir = combinedAnchorDir.add(forces.get(i).normalize().scale(w[i])); totalW += w[i]; }
-			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6) return;
-			double support = Math.max(0.0D, Math.min(1.0D, combinedAnchorDir.length()));
-			if (support < 0.05D) return;
+			double alignSum = 0.0D;
+			int supportCount = 0;
+			for (int i = 0; i < forces.size(); i++) {
+				if (w[i] <= 1.0E-4) continue;
+				Vec3 n = forces.get(i).normalize();
+				combinedAnchorDir = combinedAnchorDir.add(n.scale(w[i]));
+				alignSum += w[i] * Math.max(0.0D, n.dot(intendedN));
+				totalW += w[i];
+				supportCount++;
+			}
+			if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
+			// Group support: many anchors working together; not tied to one anchor.
+			double support = Math.max(0.0D, Math.min(1.0D, alignSum * Math.min(1.0D, supportCount / 3.0D)));
+			if (support < 0.08D) return;
 			Vec3 anchorDir = combinedAnchorDir.normalize();
-			Vec3 intendedN = intended.normalize();
-			double anchorInfluence = 0.35D;
+			double anchorInfluence = 0.35D * (1.0D - (support * 0.35D));
 			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
 			if (launchDir.lengthSqr() < 1.0E-6) launchDir = anchorDir;
 			launchDir = launchDir.normalize();
