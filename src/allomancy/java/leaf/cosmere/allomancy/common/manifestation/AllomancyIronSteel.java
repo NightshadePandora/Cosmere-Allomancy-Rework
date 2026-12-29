@@ -1321,9 +1321,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double dLen = delta.length();
 		double curSpeed = current.length();
 		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		double maxStep = align < -0.1D ? 0.34D : 0.24D; // smoother accel cap, compensated by higher base
-		if (dLen > maxStep) delta = delta.scale(maxStep / dLen);
-		Vec3 next = current.add(delta);
+		double maxStepXZ = align < -0.1D ? 0.34D : 0.24D;
+		double maxStepY = align < -0.1D ? 0.28D : 0.18D; // smoother vertical momentum, less rigid
+		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
+		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
+		double dy = Mth.clamp(delta.y, -maxStepY, maxStepY);
+		Vec3 next = current.add(new Vec3(dx, dy, dz));
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 		living.stopRiding();

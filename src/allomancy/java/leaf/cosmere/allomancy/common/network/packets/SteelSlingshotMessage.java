@@ -145,11 +145,15 @@ public class SteelSlingshotMessage implements ICosmerePacket
 			Vec3 launchDir = intendedN.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
 			if (launchDir.lengthSqr() < 1.0E-6) launchDir = anchorDir;
 			launchDir = launchDir.normalize();
+			// Preserve intended vertical component so W+Space doesn't get flattened into a ground skim.
+			if (intendedN.y > 0.15D && launchDir.y < intendedN.y * 0.7D) {
+				launchDir = new Vec3(launchDir.x, Math.max(launchDir.y, intendedN.y * 0.7D), launchDir.z).normalize();
+			}
 			double burst = this.burst * support;
 			leaf.cosmere.api.CosmereAPI.logger.info("[AllomancyDebug] slingshot fire anchors=" + supporting.size() + "/" + all.size() + " support=" + support + " burst=" + burst + " dir=" + launchDir);
 			Vec3 v = sender.getDeltaMovement();
 			double y = v.y + launchDir.y * burst * 0.9;
-			if (launchDir.y > 0.2) y = Math.max(y, 0.45 * support);
+			if (intendedN.y > 0.15D) y = Math.max(y, 0.42D * support);
 			sender.setDeltaMovement(v.x + launchDir.x * burst, y, v.z + launchDir.z * burst);
 			sender.hurtMarked = true;
 			sender.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(sender));
