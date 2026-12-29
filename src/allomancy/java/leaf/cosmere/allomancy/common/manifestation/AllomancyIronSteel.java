@@ -1018,10 +1018,19 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		else
 		{
-			// Iron Climb base: tether/rope feel, reduced gravity but still felt.
-			player.setDeltaMovement(motion.x * 0.98D, motion.y + 0.015D, motion.z * 0.98D);
-			player.fallDistance = 0.0F;
-			player.hurtMarked = true;
+			// Iron Climb base (state 1): tether/swing feel, omni-directional, heavier than Steel Flight.
+			boolean ironClimbState = data.getState(this) == 1;
+			if (ironClimbState) {
+				double y = motion.y + 0.03D; // reduced gravity, but still has weight (tether feel)
+				if (y < -0.45D) y = motion.y * 0.90D; // soften hard falls without killing momentum
+				player.setDeltaMovement(motion.x * 0.995D, y, motion.z * 0.995D); // preserve sideways momentum (swing)
+				player.fallDistance = 0.0F;
+			} else {
+				// Precision/state 0 keeps existing light tether assist
+				player.setDeltaMovement(motion.x * 0.98D, motion.y + 0.015D, motion.z * 0.98D);
+				player.fallDistance = 0.0F;
+				player.hurtMarked = true;
+			}
 		}
 	}
 
@@ -1303,11 +1312,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 anchorDir = combinedAnchorDir.normalize();
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
-		// Stronger group support follows intended direction more cleanly.
-		double anchorInfluence = 0.0D; // anchors gate/support only; intended direction leads (no course-pull)
+		boolean ironClimbSwing = !isPush && data.getState(this) == 1;
+		double anchorInfluence = ironClimbSwing ? 0.60D : 0.0D; // Iron: tether/swing around anchors. Steel: intended leads.
 		Vec3 intendedForMove = intendedN;
 		// Slight upward bias for lateral movement to keep flight line straighter (still anchor-gated by support).
-		if (Math.abs(intendedN.y) < 0.15D && (Math.abs(intendedN.x) + Math.abs(intendedN.z)) > 0.1D) {
+		if (!ironClimbSwing && Math.abs(intendedN.y) < 0.15D && (Math.abs(intendedN.x) + Math.abs(intendedN.z)) > 0.1D) {
 			intendedForMove = new Vec3(intendedN.x, intendedN.y + 0.10D, intendedN.z).normalize();
 		}
 		Vec3 finalDir = intendedForMove.scale(1.0D - anchorInfluence).add(anchorDir.scale(anchorInfluence));
