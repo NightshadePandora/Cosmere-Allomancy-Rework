@@ -209,7 +209,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private double getBurnMultiplier(SpiritwebCapability data) {
 		// Burning should feel like flaring but reduced strength; flaring is full strength.
-		return isFlaring((ISpiritweb) data) ? 1.0D : 0.75D;
+		return isFlaring((ISpiritweb) data) ? 1.0D : 0.95D;
 	}
 
 	public boolean isClimbFlightState(ISpiritweb data)
