@@ -388,10 +388,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ironClimbControl = ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
-		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || ironClimbControl)
+		boolean ironTetherAnchorMode = ironClimb && !isPush && ironTetherLatchedClient && !ctrlDown;
+		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || ironClimbControl || ironTetherAnchorMode)
 		{
 			boolean didMovementSelection = false;
-			if ((ironClimbControl || steelFlightControl) && IronSteelLinesThread.getInstance() != null) {
+			if ((ironClimbControl || steelFlightControl || ironTetherAnchorMode) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
 				try {
 					List<ScoredAnchor> scored = new ArrayList<>();
@@ -399,6 +400,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					double keepRange = maxRange * 0.9;
 					double applyRange = maxRange * 0.75;
 					Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+					boolean ironTetherNoDir = ironTetherAnchorMode && intendedDir.lengthSqr() < 1.0E-6;
 					for (BlockPos pos : scanResult.foundBlocks) {
 						Vec3 target = pos.getCenter();
 						double dist = target.distanceTo(origin);
@@ -412,6 +414,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
 						if (ironClimbControl) threshold = pureVertical ? 0.05D : 0.10D; // include more anchors for steady tether climb
+						if (ironTetherNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 					}
@@ -429,6 +432,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
 						if (ironClimbControl) threshold = pureVertical ? 0.05D : 0.10D; // include more anchors for steady tether climb
+						if (ironTetherNoDir) { dot = 1.0D; threshold = -999D; }
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
@@ -1089,14 +1093,17 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final boolean hasAnchors = !blocks.isEmpty() || !entities.isEmpty();
 		final boolean hasRopeAnchor = data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1 || data.ropePushAnchorBlock != null || data.ropePushAnchorEntity != -1;
 
+		boolean ironTetherHold = !isPush && data.ironTetherActive && data.getState(this) == 1;
 		if (!blocks.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullBlocksWeighted(data);
+			boolean hasIntent = (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6);
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (hasIntent || ironTetherHold)) pushpullBlocksWeighted(data);
 			else pushpullBlocks(data);
 		}
 		if (!entities.isEmpty())
 		{
-			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6)) pushpullEntitiesWeighted(data);
+			boolean hasIntent = (Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6);
+			if (((!isPush && data.getState(this) == 1) || (isPush && data.getState(this) == 1)) && (hasIntent || ironTetherHold)) pushpullEntitiesWeighted(data);
 			else pushpullEntities(data);
 		}
 
@@ -1295,8 +1302,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+		boolean ironTetherHold = !isPush && data.ironTetherActive && data.getState(this) == 1;
 		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
-		if (intended.lengthSqr() < 1.0E-6) return;
+		if (intended.lengthSqr() < 1.0E-6 && !ironTetherHold) return;
+		if (intended.lengthSqr() < 1.0E-6) intended = new Vec3(0, 1, 0);
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
@@ -1311,8 +1320,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (dist < 1.0E-6) continue;
 			Vec3 dir = diff.normalize();
 			double dot = dir.dot(intended);
-			if (!ironStabilize && dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
-			if (ironStabilize && dot <= -0.60D) continue; // include side anchors for stabilization
+			if (ironTetherHold && Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) < 1.0E-6) {
+				// hold mode: use nearby anchors regardless of intent
+			} else {
+				if (!ironStabilize && dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
+				if (ironStabilize && dot <= -0.60D) continue; // include side anchors for stabilization
+			}
 			forces.add(dir);
 			double elastic = Mth.clamp(0.30D + (dist / Math.max(1.0D, maxRange)) * 0.90D, 0.30D, 1.2D);
 			distanceFactors.add(elastic);
@@ -1465,8 +1478,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		int weight = data.pushPullWeight;
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+		boolean ironTetherHold = !isPush && data.ironTetherActive && data.getState(this) == 1;
 		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
-		if (intended.lengthSqr() < 1.0E-6) return;
+		if (intended.lengthSqr() < 1.0E-6 && !ironTetherHold) return;
+		if (intended.lengthSqr() < 1.0E-6) intended = new Vec3(0, 1, 0);
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
