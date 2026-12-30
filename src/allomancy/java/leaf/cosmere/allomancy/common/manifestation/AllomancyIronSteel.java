@@ -586,10 +586,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		isRopePushHeldClient = ropePushHeld;
 		BlockPos ropeAnchorBlock = null;
 		int ropeAnchorEntity = -1;
-		// No ratchet: hold to attach, release to detach. Ctrl also clears.
+		// No ratchet: hold to attach, release to detach. Fresh press selects anchor (no hover-retarget).
 		if (!ropePullHeld) { ropePullLatchedBlock = null; ropePullLatchedEntity = -1; }
 		if (!ropePushHeld) { ropePushLatchedBlock = null; ropePushLatchedEntity = -1; }
-		if ((ropePullHeld || ropePushHeld))
+		boolean ropePullFresh = ropePullHeld && !wasRopePullHeldClient;
+		boolean ropePushFresh = ropePushHeld && !wasRopePushHeldClient;
+		
+		if ((ropePullFresh || ropePushFresh))
 		{
 			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
 			Vec3 playerCenter = player.position().add(0, player.getBbHeight() * 0.5D, 0);
@@ -613,10 +616,15 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				{
 					ropeAnchorBlock = bp;
 				}
+				if (!isPush) { ropePullLatchedBlock = ropeAnchorBlock; ropePullLatchedEntity = ropeAnchorEntity; }
+				else { ropePushLatchedBlock = ropeAnchorBlock; ropePushLatchedEntity = ropeAnchorEntity; }
 				hasChanged = true;
 			}
 			// no valid anchor -> do not attach (no fallback)
 		}
+		// keep selected anchor while held (no retarget on hover)
+		if (!isPush && ropePullHeld) { ropeAnchorBlock = ropePullLatchedBlock; ropeAnchorEntity = ropePullLatchedEntity; }
+		if (isPush && ropePushHeld) { ropeAnchorBlock = ropePushLatchedBlock; ropeAnchorEntity = ropePushLatchedEntity; }
 		// reel in/out while actively tethered (Space = in, Sneak = out)
 		ropeReelDirClient = 0;
 		int ropeReelDir = 0;
@@ -934,21 +942,28 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
 		if (stretch > 0.0D) {
-			double base = (isPush ? 0.18D : 0.28D) * strengthFactor * burn * allomancy;
+			double base = (isPush ? 0.10D : 0.16D) * strengthFactor * burn * allomancy;
 			base *= getSteelMovementWeightFactor(player);
-			base *= Mth.clamp(0.35D + stretch * 0.12D, 0.35D, 2.2D);
-			// Additive pull (current system), preserve momentum
+			base *= Mth.clamp(0.20D + stretch * 0.06D, 0.20D, 1.2D);
+			// Dampen existing velocity when taut to prevent bounce, then add gentle pull
+			vel = vel.scale(0.96D);
+			// damp radial component (both outward and inward overshoot)
+			double radialSpeed = vel.dot(dir);
+			vel = vel.subtract(dir.scale(radialSpeed * 0.18D));
 			Vec3 add = dir.scale(base);
-			// damp outward radial velocity a bit when taut
-			double outward = -vel.dot(dir); // moving away from anchor (for pull, away means dot negative vs dir)
+			// extra damping when moving away from anchor while taut
+			double outward = -vel.dot(dir);
 			if (outward > 0) {
-				add = add.add(dir.scale(Math.min(outward * 0.25D, 0.25D)));
+				add = add.add(dir.scale(Math.min(outward * 0.35D, 0.18D)));
 			}
-			player.setDeltaMovement(vel.add(add));
+			Vec3 next = vel.add(add);
+			next = VectorHelper.ClampMagnitude(next, 1.6F);
+			player.setDeltaMovement(next);
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		} else {
-			// slack: no hard pull; tiny damping only to keep rope feel stable
+			// slack: light damping to keep rope feel stable
+			player.setDeltaMovement(vel.scale(0.995D));
 			player.fallDistance = 0.0F;
 		}
 	}
