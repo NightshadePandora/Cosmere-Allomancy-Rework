@@ -890,6 +890,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	}
 
 	private static final java.util.Map<UUID, Double> ROPE_LENGTH = new java.util.HashMap<>();
+	private static final java.util.Map<UUID, Double> TETHER_TIGHTEN = new java.util.HashMap<>();
 
 	private void applyRope(SpiritwebCapability data)
 	{
@@ -1375,11 +1376,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (support < 0.08D) return; // no real anchor support -> no free flight
 		Vec3 anchorDir = combinedAnchorDir.normalize();
 		if (ironStabilize) {
-			// keep only intended-aligned anchor component to avoid side-count tug
-			double along = anchorDir.dot(intendedN);
-			anchorDir = intendedN.scale(Math.max(0.0D, along));
-			if (anchorDir.lengthSqr() < 1.0E-6) anchorDir = intendedN;
-			anchorDir = anchorDir.normalize();
+			boolean noIntentHold = data.ironTetherActive && Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) < 1.0E-6;
+			if (noIntentHold) {
+				// hold: keep balanced anchor direction (solver already reduced tug)
+			} else {
+				// keep only intended-aligned anchor component to avoid side-count tug
+				double along = anchorDir.dot(intendedN);
+				anchorDir = intendedN.scale(Math.max(0.0D, along));
+				if (anchorDir.lengthSqr() < 1.0E-6) anchorDir = intendedN;
+				anchorDir = anchorDir.normalize();
+			}
 		}
 		double distFactor = 1.0D;
 		if (ironStabilize && distanceFactors != null && !distanceFactors.isEmpty()) {
@@ -1423,32 +1429,50 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Stable spider-climb: additive pull in intended direction, multi-anchor support for stability.
 			Vec3 v = current;
 			boolean tetherMode = data.ironTetherActive;
-			// Light stabilization only: counter unintended lateral drift relative to intended direction
-			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.05D + support * 0.05D, 0.03D, 0.10D);
+			boolean hasIntent = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
+			java.util.UUID tid = (living instanceof Player tp) ? tp.getUUID() : null;
+			double tighten = tid != null ? TETHER_TIGHTEN.getOrDefault(tid, 0.0D) : 0.0D;
+			if (tetherMode) tighten = Math.min(1.0D, tighten + 0.06D); else tighten = Math.max(0.0D, tighten - 0.12D);
+			if (tid != null) TETHER_TIGHTEN.put(tid, tighten);
+
+			// Stabilize lateral drift relative to intended direction (or hold center when no intent)
+			Vec3 holdDir = hasIntent ? intendedN : anchorDir;
+			Vec3 lateral = v.subtract(holdDir.scale(v.dot(holdDir)));
+			double lateralDamp = Mth.clamp((tetherMode ? 0.18D : 0.05D) + support * 0.05D, 0.03D, 0.28D);
 			Vec3 correction = Vec3.ZERO;
-			if (lateral.lengthSqr() > 0.0009D) { // deadzone prevents steady-hold wobble
+			if (lateral.lengthSqr() > (tetherMode ? 0.0002D : 0.0009D)) {
 				correction = lateral.scale(-lateralDamp);
 			}
-			// Constant, stable pull (no elastic) so multiple anchors feel like steady ropes
+
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.20D, 0.60D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.50D * entryRamp);
-			if (tetherMode) {
-				// Tighten gradually: very stable hold, slow movement, strong damping
-				v = v.scale(0.82D);
-				correction = correction.scale(2.5D).add(v.scale(-0.10D));
-				pull = pull.scale(0.20D);
+			Vec3 pull = Vec3.ZERO;
+			if (hasIntent) {
+				pull = finalDir.scale(base * (tetherMode ? 0.10D : 0.50D) * entryRamp);
+			} else if (tetherMode) {
+				// No input: hold in place against gravity/drift using anchor support (no side tug)
+				pull = anchorDir.scale(base * 0.06D * entryRamp * support);
 			}
+
+			if (tetherMode) {
+				// Tighten gradually: strong damping, near-zero drift
+				double damp = 0.70D - (0.18D * tighten);
+				v = v.scale(damp);
+				correction = correction.add(v.scale(-0.18D * tighten));
+				// counter gravity a bit more while holding
+				if (!living.onGround() && !living.isInWater() && !living.isFallFlying() && !living.onClimbable()) {
+					v = v.add(0, 0.02D * tighten, 0);
+				}
+			}
+
 			Vec3 delta = pull.add(correction);
-			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = tetherMode ? 0.06D : 0.16D;
-			double maxStepY  = tetherMode ? 0.08D : 0.20D;
+			double maxStepXZ = tetherMode ? (0.03D + 0.03D * (1.0D - tighten)) : 0.16D;
+			double maxStepY  = tetherMode ? (0.04D + 0.04D * (1.0D - tighten)) : 0.20D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
 			next = v.add(new Vec3(dx, dy, dz));
-			// gentle speed cap for controlled crawl / tether hold
-			next = VectorHelper.ClampMagnitude(next, tetherMode ? 0.25F : 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			float cap = tetherMode ? (float)(0.08D + (0.18D * (1.0D - tighten))) : 1.2F;
+			next = VectorHelper.ClampMagnitude(next, cap).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
 			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
