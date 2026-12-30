@@ -1122,11 +1122,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	}
 
 	private void applyCornerForgiveness(Player player) {
+		if (player.onGround() || player.isShiftKeyDown()) return; // avoid mining/building/ground jitter
 		Vec3 v = player.getDeltaMovement();
 		double speed = v.length();
-		if (speed < 0.20D) return;
+		if (speed < 0.30D) return;
 		if (!player.horizontalCollision && !player.verticalCollision) return;
-		// ignore normal ground contact; only help when actually hitting an obstacle while moving
 
 		var level = player.level();
 		var box = player.getBoundingBox();
@@ -1136,7 +1136,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			new Vec3(step, 0, 0), new Vec3(-step, 0, 0),
 			new Vec3(0, 0, step), new Vec3(0, 0, -step),
 			new Vec3(step, step * 0.5D, 0), new Vec3(-step, step * 0.5D, 0),
-			new Vec3(0, step * 0.5D, step), new Vec3(0, step * 0.5D, -step)
+			new Vec3(0, step * 0.5D, step), new Vec3(0, step * 0.5D, -step),
+			new Vec3(step, -step * 0.5D, 0), new Vec3(-step, -step * 0.5D, 0),
+			new Vec3(0, -step * 0.5D, step), new Vec3(0, -step * 0.5D, -step)
 		};
 
 		// Prefer nudges that preserve current motion direction (3D corner/edge forgiveness)
@@ -1145,14 +1147,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double bestScore = -999;
 		for (Vec3 n : nudges) {
 			if (!level.noCollision(player, box.move(n.x, n.y, n.z))) continue;
-			// score by how much this nudge helps continue along current motion
-			double score = n.normalize().dot(motionDir) * 0.25D;
-			// slight preference to smaller vertical pops when moving mostly horizontal
-			score -= Math.abs(n.y) * 0.05D;
+			double score = n.normalize().dot(motionDir); // preserve motion on any axis (including up/down)
 			if (score > bestScore) { bestScore = score; best = n; }
 		}
-		if (best != null) {
-			player.setDeltaMovement(v.x + best.x * 0.15D, v.y + best.y * 0.15D, v.z + best.z * 0.15D);
+		// only apply if nudge generally aligns with intended motion (prevents weird side drift)
+		if (best != null && bestScore > 0.0D) {
+			player.setDeltaMovement(v.x + best.x * 0.10D, v.y + best.y * 0.10D, v.z + best.z * 0.10D);
 			player.hurtMarked = true;
 		}
 	}
@@ -1346,9 +1346,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
 		boolean ironTetherHold = !isPush && data.ironTetherActive && data.getState(this) == 1;
-		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
-		if (intended.lengthSqr() < 1.0E-6 && !ironTetherHold) return;
-		if (intended.lengthSqr() < 1.0E-6) intended = new Vec3(0, 1, 0);
+		boolean hasIntent = intended.lengthSqr() > 1.0E-6;
+		if (!hasIntent && !ironTetherHold) { intended = living.getLookAngle(); hasIntent = intended.lengthSqr() > 1.0E-6; }
+		if (!hasIntent && !ironTetherHold) return;
+		if (!hasIntent) intended = new Vec3(0, 1, 0); // tether-hold no-input placeholder (not used for weighting)
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
@@ -1547,9 +1548,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final LivingEntity living = data.getLiving();
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
 		boolean ironTetherHold = !isPush && data.ironTetherActive && data.getState(this) == 1;
-		if (intended.lengthSqr() < 1.0E-6) { intended = living.getLookAngle(); }
-		if (intended.lengthSqr() < 1.0E-6 && !ironTetherHold) return;
-		if (intended.lengthSqr() < 1.0E-6) intended = new Vec3(0, 1, 0);
+		boolean hasIntent = intended.lengthSqr() > 1.0E-6;
+		if (!hasIntent && !ironTetherHold) { intended = living.getLookAngle(); hasIntent = intended.lengthSqr() > 1.0E-6; }
+		if (!hasIntent && !ironTetherHold) return;
+		if (!hasIntent) intended = new Vec3(0, 1, 0); // tether-hold no-input placeholder (not used for weighting)
 		intended = intended.normalize();
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		double maxRange = getRange(data);
