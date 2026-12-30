@@ -1362,7 +1362,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 3.2D * forceMultiplier * support; // stronger pull; elastic applied to reel only
+		if (ironStabilize) base = 2.6D * forceMultiplier * support; // stronger pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
 			// Additive multi-rope model: preserve momentum, add anchor pulls/stabilization on top.
@@ -1374,13 +1374,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
 			double elastic = distFactor * (1.0D + 0.45D * support);
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.60D * entryRamp * elastic);
+			Vec3 pull = finalDir.scale(base * 0.50D * entryRamp * elastic);
 			double inward = Math.max(0.0D, finalDir.dot(anchorDir));
 			pull = pull.add(anchorDir.scale(base * 0.08D * inward * entryRamp * elastic));
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.30D;
-			double maxStepY  = 0.34D;
+			double maxStepXZ = 0.24D;
+			double maxStepY  = 0.28D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
