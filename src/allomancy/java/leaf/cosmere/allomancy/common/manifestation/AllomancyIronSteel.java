@@ -1125,7 +1125,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 v = player.getDeltaMovement();
 		double speed = v.length();
 		if (speed < 0.20D) return;
-		if (!player.horizontalCollision && !player.verticalCollision && !player.verticalCollisionBelow) return;
+		if (!player.horizontalCollision && !player.verticalCollision) return;
+		// ignore normal ground contact; only help when actually hitting an obstacle while moving
 
 		var level = player.level();
 		var box = player.getBoundingBox();
