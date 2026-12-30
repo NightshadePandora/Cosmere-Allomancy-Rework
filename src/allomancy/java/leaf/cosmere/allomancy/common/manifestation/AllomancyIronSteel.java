@@ -1024,9 +1024,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Iron Climb base (state 1): tether/swing feel, omni-directional, heavier than Steel Flight.
 			boolean ironClimbState = data.getState(this) == 1;
 			if (ironClimbState) {
-				double y = motion.y + 0.03D; // reduced gravity, but still has weight (tether feel)
-				if (y < -0.45D) y = motion.y * 0.90D; // soften hard falls without killing momentum
-				player.setDeltaMovement(motion.x * 0.995D, y, motion.z * 0.995D); // preserve sideways momentum (swing)
+				double y = motion.y + 0.045D; // reduced gravity for omni climb (stronger upward), still weighted
+				if (y < -0.45D) y = motion.y * 0.92D; // soften hard falls without killing momentum
+				player.setDeltaMovement(motion.x * 0.996D, y, motion.z * 0.996D); // preserve sideways momentum (swing)
 				player.fallDistance = 0.0F;
 			} else {
 				// Precision/state 0 keeps existing light tether assist
@@ -1353,7 +1353,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 2.10D * forceMultiplier * support * distFactor; // stronger, elastic with distance
+		if (ironStabilize) base = 3.0D * forceMultiplier * support * distFactor; // stronger, elastic with distance
 		Vec3 next;
 		if (ironClimbSwing) {
 			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
@@ -1363,25 +1363,25 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double vRad = current.dot(radial);
 			Vec3 vTan = current.subtract(radial.scale(vRad));
 			// Tether: resist flying away from anchors, but don't suck player into anchor/wall.
-			double vRadKeep = vRad < 0 ? (vRad * 0.55D) : (vRad * 0.82D);
-			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
+			double vRadKeep = vRad < 0 ? (vRad * 0.60D) : (vRad * 0.94D);
+			Vec3 vTanKeep = vTan.scale(0.997D); // preserve sideways momentum
 			// Dynamic stability: counter unintended sideways motion relative to intended direction
 			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.88D - support * 0.10D, 0.75D, 0.90D);
+			double lateralDamp = Mth.clamp(0.92D - support * 0.08D, 0.82D, 0.94D);
 			vTanKeep = vTanKeep.subtract(lateral.scale(1.0D - lateralDamp));
-			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.25D, 1.0D); // soften first-contact nudge
-			Vec3 reel = finalDir.scale(base * 0.30D * entryRamp); // intended direction leads (WASD)
+			double entryRamp = Mth.clamp((support - 0.08D) / 0.20D, 0.60D, 1.0D); // quick ramp, still smooth
+			Vec3 reel = finalDir.scale(base * 0.42D * entryRamp); // intended direction leads (WASD)
 			// small inward tether assist only when intended direction agrees with anchor
 			double inward = Math.max(0.0D, finalDir.dot(radial));
-			reel = reel.add(radial.scale(base * 0.04D * inward * entryRamp));
+			reel = reel.add(radial.scale(base * 0.10D * inward * entryRamp));
 			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
 			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			Vec3 delta = desired.subtract(current);
 			double curSpeed = current.length();
 			double dLen = delta.length();
 			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-			double maxStepXZ = align < -0.1D ? 0.22D : 0.08D;
-			double maxStepY  = align < -0.1D ? 0.28D : 0.10D;
+			double maxStepXZ = align < -0.1D ? 0.30D : 0.16D;
+			double maxStepY  = align < -0.1D ? 0.38D : 0.20D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
