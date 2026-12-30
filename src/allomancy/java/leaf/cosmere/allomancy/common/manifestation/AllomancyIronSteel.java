@@ -405,6 +405,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
+						if (ironClimbControl) threshold = pureVertical ? 0.05D : 0.10D; // include more anchors for steady tether climb
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 					}
@@ -421,6 +422,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 						double dot = moveDir.dot(intendedDir);
 						boolean pureVertical = Math.abs(intendedDir.y) > 0.7 && Math.abs(intendedDir.x) < 0.2 && Math.abs(intendedDir.z) < 0.2;
 						double threshold = pureVertical ? 0.20 : 0.30;
+						if (ironClimbControl) threshold = pureVertical ? 0.05D : 0.10D; // include more anchors for steady tether climb
 						if (dot < threshold) continue;
 						scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 					}
