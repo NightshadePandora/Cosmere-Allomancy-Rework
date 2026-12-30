@@ -1323,7 +1323,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
 
 		// Group support: many anchors working together increase support; one weak anchor is weaker.
-		double support = Mth.clamp(alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D), 0.0D, 1.0D);
+		double support = Mth.clamp(alignSum * Math.min(1.0D, 0.75D + supportCount * 0.05D), 0.0D, 1.0D);
 		if (support < 0.08D) return; // no real anchor support -> no free flight
 		Vec3 anchorDir = combinedAnchorDir.normalize();
 		double distFactor = 1.0D;
@@ -1362,7 +1362,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 2.4D * forceMultiplier * support; // stronger pull; elastic applied to reel only
+		if (ironStabilize) base = 1.0D * forceMultiplier * support; // slower, controlled pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
 			// Additive multi-rope model: preserve momentum, add anchor pulls/stabilization on top.
@@ -1377,13 +1377,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
 			double elastic = distFactor * (1.0D + 0.45D * support);
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.48D * entryRamp * elastic);
+			Vec3 pull = finalDir.scale(base * 0.45D * entryRamp * elastic);
 			double inward = Math.max(0.0D, finalDir.dot(anchorDir));
-			pull = pull.add(anchorDir.scale(base * 0.08D * inward * entryRamp * elastic));
+			pull = pull.add(anchorDir.scale(base * 0.02D * inward * entryRamp * elastic)); // minimal, avoid tug toward anchor-dense side
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.22D;
-			double maxStepY  = 0.26D;
+			double maxStepXZ = 0.10D;
+			double maxStepY  = 0.12D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
