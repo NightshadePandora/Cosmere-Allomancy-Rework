@@ -1372,29 +1372,28 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize) base = 2.0D * forceMultiplier * support; // strong pull, speed capped separately
 		Vec3 next;
 		if (ironClimbSwing) {
-			// Additive multi-rope model: preserve momentum, add anchor pulls/stabilization on top.
+			// Stable spider-climb: additive pull in intended direction, multi-anchor support for stability.
 			Vec3 v = current;
 			// Light stabilization only: counter unintended lateral drift relative to intended direction
 			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.04D + support * 0.04D, 0.02D, 0.08D);
+			double lateralDamp = Mth.clamp(0.05D + support * 0.05D, 0.03D, 0.10D);
 			Vec3 correction = Vec3.ZERO;
 			if (lateral.lengthSqr() > 0.0009D) { // deadzone prevents steady-hold wobble
 				correction = lateral.scale(-lateralDamp);
 			}
-			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
-			double elastic = distFactor * (1.0D + 0.45D * support);
-			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.55D * entryRamp * elastic);
-			// no extra anchorDir pull; prevents tug toward anchor-dense side
+			// Constant, stable pull (no elastic) so multiple anchors feel like steady ropes
+			double entryRamp = Mth.clamp((support - 0.08D) / 0.20D, 0.60D, 1.0D);
+			Vec3 pull = finalDir.scale(base * 0.50D * entryRamp);
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.18D;
-			double maxStepY  = 0.22D;
+			double maxStepXZ = 0.16D;
+			double maxStepY  = 0.20D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
 			next = v.add(new Vec3(dx, dy, dz));
-			next = VectorHelper.ClampMagnitude(next, 1.4F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			// gentle speed cap for controlled crawl
+			next = VectorHelper.ClampMagnitude(next, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
 			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
