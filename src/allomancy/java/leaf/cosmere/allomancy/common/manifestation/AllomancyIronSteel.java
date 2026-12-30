@@ -1117,6 +1117,23 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if ((hasAnchors || hasRopeAnchor) && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
 		{
 			applyStateMovementBase(data, player);
+			applyCornerForgiveness(player);
+		}
+	}
+
+	private void applyCornerForgiveness(Player player) {
+		Vec3 v = player.getDeltaMovement();
+		double speed = v.horizontalDistance();
+		if (speed < 0.25D || !player.horizontalCollision) return;
+		// Corner forgiveness: if blocked at head level but space exists above, nudge up slightly
+		var level = player.level();
+		var box = player.getBoundingBox();
+		double step = 0.35D;
+		boolean blockedAbove = !level.noCollision(player, box.move(0, step, 0));
+		if (!blockedAbove) {
+			// only nudge if forward motion is blocked by a corner-like collision
+			player.setDeltaMovement(v.x, Math.max(v.y, 0.12D), v.z);
+			player.hurtMarked = true;
 		}
 	}
 
