@@ -40,13 +40,15 @@ public final class ScanResult
 	{
 		foundBlocks.add(blockPos);
 
-		//Has a cluster been made nearby already?
-		if (!tryAddToCluster(clusters, blockPos, currentClosestMetalObject))
+		// No clustering: each metal block is an individual anchor/line target.
+		final BlockScanResult result = new BlockScanResult(blockPos);
+		clusters.put(blockPos, result);
+		clusterResults.add(result);
+
+		if (currentClosestMetalObject != null && blockPos.equals(BlockPos.containing(currentClosestMetalObject)))
 		{
-			//if not, make a new cluster
-			final BlockScanResult result = new BlockScanResult(blockPos);
-			clusters.put(blockPos, result);
-			clusterResults.add(result);
+			targetedCluster = result;
+			hasTargetedCluster = true;
 		}
 	}
 
