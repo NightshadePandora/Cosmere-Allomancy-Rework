@@ -63,6 +63,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	// Kinetic impact meter (server-owned)
 	private static final Map<UUID, KineticMeter> KINETIC_METERS = new HashMap<>();
+	private static final Map<UUID, Vec3> SMOOTHED_ANCHOR_DIR = new HashMap<>();
 	private static final double METER_SPEED_THRESHOLD = 0.45D;
 	private static final double METER_RAMP_UP = 0.04D * 1.75D; // 75% faster
 	private static final double METER_RAMP_DOWN = 0.03D;
@@ -1224,6 +1225,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		for (int i = 0; i < n; i++) {
 			double d = forces.get(i).normalize().dot(intendedN);
 			w[i] = Math.max(0.0D, d);
+			// allow side anchors to participate for stabilization (small seed)
+			if (d > -0.25D && d <= 0.15D) w[i] += 0.06D;
 			sum += w[i];
 		}
 		if (sum < 1.0E-6) {
@@ -1231,8 +1234,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			return w; // all zeros
 		}
 		for (int i = 0; i < n; i++) w[i] /= sum;
-		// small residual correction passes
-		for (int iter = 0; iter < 4; iter++) {
+		// residual correction passes (extra for stability)
+		for (int iter = 0; iter < 6; iter++) {
 			Vec3 approx = Vec3.ZERO;
 			for (int i = 0; i < n; i++) approx = approx.add(forces.get(i).normalize().scale(w[i]));
 			if (approx.lengthSqr() < 1.0E-8) break;
@@ -1264,20 +1267,31 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double maxRange = getRange(data);
 
 		List<Vec3> forces = new ArrayList<>();
+		List<Double> distanceFactors = new ArrayList<>();
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
 		for (BlockPos pos : blocks) {
 			if (!pos.closerThan(living.blockPosition(), maxRange)) continue;
-			Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
-			if (dir.lengthSqr() < 1.0E-6) continue;
-			dir = dir.normalize();
+			Vec3 diff = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
+			double dist = diff.length();
+			if (dist < 1.0E-6) continue;
+			Vec3 dir = diff.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
+			if (!ironStabilize && dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
+			if (ironStabilize && dot <= -0.60D) continue; // include side anchors for stabilization
 			forces.add(dir);
+			double elastic = Mth.clamp(0.30D + (dist / Math.max(1.0D, maxRange)) * 0.90D, 0.30D, 1.2D);
+			distanceFactors.add(elastic);
 		}
-		applyWeightedFlightImpulse(data, living, intended, forces, weight);
+		applyWeightedFlightImpulse(data, living, intended, forces, distanceFactors, weight);
 	}
-	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, int weight)
+	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, int weight) {
+		applyWeightedFlightImpulse(data, living, intended, forces, null, weight);
+	}
+
+	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, List<Double> distanceFactors, int weight)
 	{
 		if (forces.isEmpty()) return;
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
 		double[] ws = solveAnchorWeights(forces, intended);
 
 		// RMB push-system feel (dynamic strength adjustment), steered by anchor/weight solver.
@@ -1312,6 +1326,20 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double support = Mth.clamp(alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D), 0.0D, 1.0D);
 		if (support < 0.08D) return; // no real anchor support -> no free flight
 		Vec3 anchorDir = combinedAnchorDir.normalize();
+		double distFactor = 1.0D;
+		if (ironStabilize && distanceFactors != null && !distanceFactors.isEmpty()) {
+			double dsum = 0.0D; double dw = 0.0D;
+			for (int i = 0; i < forces.size(); i++) { double w = ws[i]; if (w <= 1.0E-4) continue; double df = i < distanceFactors.size() ? distanceFactors.get(i) : 1.0D; dsum += w * df; dw += w; }
+			if (dw > 1.0E-6) distFactor = Mth.clamp(dsum / dw, 0.30D, 1.2D);
+		}
+		if (ironStabilize && living instanceof Player p) {
+			Vec3 prev = SMOOTHED_ANCHOR_DIR.get(p.getUUID());
+			if (prev != null && prev.lengthSqr() > 1.0E-6) {
+				anchorDir = prev.scale(0.75D).add(anchorDir.scale(0.25D));
+				if (anchorDir.lengthSqr() > 1.0E-6) anchorDir = anchorDir.normalize();
+			}
+			SMOOTHED_ANCHOR_DIR.put(p.getUUID(), anchorDir);
+		}
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
 		boolean ironClimbSwing = !isPush && data.getState(this) == 1;
@@ -1327,6 +1355,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
+		if (ironStabilize) base = 2.1D * forceMultiplier * support; // stronger pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
 			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
@@ -1335,21 +1364,27 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			radial = radial.normalize();
 			double vRad = current.dot(radial);
 			Vec3 vTan = current.subtract(radial.scale(vRad));
-			double vRadKeep = vRad < 0 ? (vRad * 0.45D) : (vRad * 0.98D); // slightly softer initial taut snap
-			Vec3 vTanKeep = vTan.scale(0.994D); // preserve sideways momentum
+			double vRadKeep = vRad < 0 ? (vRad * 0.45D) : (vRad * 0.94D); // slightly softer initial taut snap
+			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
+			// Stabilize only error: damp lateral drift perpendicular to intended direction (keeps rope swing feel)
+			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
+			double lateralDamp = Mth.clamp(0.90D - support * 0.08D, 0.78D, 0.92D);
+			vTanKeep = vTanKeep.subtract(lateral.scale(1.0D - lateralDamp));
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.35D, 1.0D); // soften first-contact nudge
-			Vec3 reel = finalDir.scale(base * 0.30D * entryRamp); // small reel/steer (WASD-driven)
-			// slight extra inward pull when actively climbing toward anchors
+			// Elastic (A) on main reel force only, dynamic by distance/support
+			double elastic = distFactor * (0.85D + 0.25D * support);
+			Vec3 reel = finalDir.scale(base * 0.32D * entryRamp * elastic); // small reel/steer (WASD-driven)
+			// slight inward tether assist only when actively climbing toward anchors
 			double inward = Math.max(0.0D, finalDir.dot(radial));
-			reel = reel.add(radial.scale(base * 0.18D * inward * entryRamp));
+			reel = reel.add(radial.scale(base * 0.10D * inward * entryRamp * elastic));
 			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
 			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			Vec3 delta = desired.subtract(current);
 			double curSpeed = current.length();
 			double dLen = delta.length();
 			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-			double maxStepXZ = align < -0.1D ? 0.22D : 0.08D;
-			double maxStepY  = align < -0.1D ? 0.28D : 0.10D;
+			double maxStepXZ = align < -0.1D ? 0.24D : 0.10D;
+			double maxStepY  = align < -0.1D ? 0.30D : 0.14D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
@@ -1391,19 +1426,25 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		List<Entity> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
+		List<Double> distanceFactors = new ArrayList<>();
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
 		for (int i = entities.size() - 1; i >= 0; i--) {
 			Entity targetEntity = living.level().getEntity(entities.get(i));
 			if (targetEntity == null) { entities.remove(i); continue; }
 			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), maxRange)) continue;
-			Vec3 dir = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
-			if (dir.lengthSqr() < 1.0E-6) continue;
-			dir = dir.normalize();
+			Vec3 diff = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
+			double dist = diff.length();
+			if (dist < 1.0E-6) continue;
+			Vec3 dir = diff.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= -0.05D) continue;
+			if (!ironStabilize && dot <= -0.05D) continue;
+			if (ironStabilize && dot <= -0.60D) continue;
 			valid.add(targetEntity);
 			forces.add(dir);
+			double elastic = Mth.clamp(0.30D + (dist / Math.max(1.0D, maxRange)) * 0.90D, 0.30D, 1.2D);
+			distanceFactors.add(elastic);
 		}
-		applyWeightedFlightImpulse(data, living, intended, forces, weight);
+		applyWeightedFlightImpulse(data, living, intended, forces, distanceFactors, weight);
 
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
