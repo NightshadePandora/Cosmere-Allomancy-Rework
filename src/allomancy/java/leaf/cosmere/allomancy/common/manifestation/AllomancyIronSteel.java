@@ -1335,13 +1335,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize && living instanceof Player p) {
 			Vec3 prev = SMOOTHED_ANCHOR_DIR.get(p.getUUID());
 			if (prev != null && prev.lengthSqr() > 1.0E-6) {
-				Vec3 blended = prev.scale(0.86D).add(anchorDir.scale(0.14D));
+				Vec3 blended = prev.scale(0.65D).add(anchorDir.scale(0.35D));
 				if (blended.lengthSqr() > 1.0E-6) blended = blended.normalize();
 				// limit sudden direction swings during anchor handoff
 				double dot = Mth.clamp(prev.dot(blended), -1.0D, 1.0D);
 				if (dot < 0.85D) {
 					// nudge toward blended but keep transition smooth
-					blended = prev.scale(0.90D).add(anchorDir.scale(0.10D)).normalize();
+					blended = prev.scale(0.75D).add(anchorDir.scale(0.25D)).normalize();
 				}
 				anchorDir = blended;
 			}
@@ -1369,18 +1369,18 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Vec3 v = current;
 			// Light stabilization only: counter unintended lateral drift relative to intended direction
 			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.06D + support * 0.06D, 0.04D, 0.12D);
+			double lateralDamp = Mth.clamp(0.04D + support * 0.04D, 0.02D, 0.08D);
 			Vec3 correction = lateral.scale(-lateralDamp);
 			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
 			double elastic = distFactor * (1.0D + 0.45D * support);
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.45D * entryRamp * elastic);
+			Vec3 pull = finalDir.scale(base * 0.60D * entryRamp * elastic);
 			double inward = Math.max(0.0D, finalDir.dot(anchorDir));
 			pull = pull.add(anchorDir.scale(base * 0.08D * inward * entryRamp * elastic));
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.20D;
-			double maxStepY  = 0.24D;
+			double maxStepXZ = 0.30D;
+			double maxStepY  = 0.34D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
