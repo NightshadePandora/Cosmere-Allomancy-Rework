@@ -576,7 +576,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		// Rope mapping: Iron LMB = rope-pull, Steel RMB = rope-push.
 		// Ctrl disables pull/push; Ctrl+LMB on iron is catapult (handled separately).
-		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
+		boolean ropePullHeld = !isPush && mc.options.keyAttack.isDown() && !ctrlDown && !(ironClimb && ironTetherLatchedClient);
+		if (!isPush && ironClimb && ironTetherLatchedClient) { ropePullLatchedBlock = null; ropePullLatchedEntity = -1; }
 		boolean rmbDown = isPush && mc.options.keyUse.isDown() && !ctrlDown;
 		if (rmbDown) rmbHoldTicksClient++; else rmbHoldTicksClient = 0;
 		// RMB precision push in steel flight should require holding, not a tap/click
@@ -896,6 +897,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	{
 		final LivingEntity living = data.getLiving();
 		if (!(living instanceof Player player)) return;
+		if (!isPush && data.ironTetherActive && data.getState(this) == 1) {
+			ROPE_LENGTH.remove(player.getUUID());
+			return; // tether mode owns stability; disable rope-pull to avoid interference
+		}
 
 		final BlockPos anchorBlock = isPush ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
 		final int anchorEntityId = isPush ? data.ropePushAnchorEntity : data.ropePullAnchorEntity;
@@ -1458,9 +1463,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				double damp = 0.70D - (0.18D * tighten);
 				v = v.scale(damp);
 				correction = correction.add(v.scale(-0.18D * tighten));
-				// counter gravity a bit more while holding
+				// counter gravity while holding (stronger when no input to prevent downward drift)
 				if (!living.onGround() && !living.isInWater() && !living.isFallFlying() && !living.onClimbable()) {
-					v = v.add(0, 0.02D * tighten, 0);
+					double antiGravity = hasIntent ? (0.02D * tighten) : (0.06D * tighten);
+					v = v.add(0, antiGravity, 0);
+					if (!hasIntent && v.y < 0) v = new Vec3(v.x, v.y * 0.35D, v.z);
 				}
 			}
 
