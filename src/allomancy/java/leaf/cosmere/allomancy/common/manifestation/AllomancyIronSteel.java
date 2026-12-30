@@ -1123,16 +1123,35 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 	private void applyCornerForgiveness(Player player) {
 		Vec3 v = player.getDeltaMovement();
-		double speed = v.horizontalDistance();
-		if (speed < 0.25D || !player.horizontalCollision) return;
-		// Corner forgiveness: if blocked at head level but space exists above, nudge up slightly
+		double speed = v.length();
+		if (speed < 0.20D) return;
+		if (!player.horizontalCollision && !player.verticalCollision && !player.verticalCollisionBelow) return;
+
 		var level = player.level();
 		var box = player.getBoundingBox();
-		double step = 0.35D;
-		boolean blockedAbove = !level.noCollision(player, box.move(0, step, 0));
-		if (!blockedAbove) {
-			// only nudge if forward motion is blocked by a corner-like collision
-			player.setDeltaMovement(v.x, Math.max(v.y, 0.12D), v.z);
+		double step = 0.3D;
+		Vec3[] nudges = new Vec3[] {
+			new Vec3(0, step, 0), new Vec3(0, -step, 0),
+			new Vec3(step, 0, 0), new Vec3(-step, 0, 0),
+			new Vec3(0, 0, step), new Vec3(0, 0, -step),
+			new Vec3(step, step * 0.5D, 0), new Vec3(-step, step * 0.5D, 0),
+			new Vec3(0, step * 0.5D, step), new Vec3(0, step * 0.5D, -step)
+		};
+
+		// Prefer nudges that preserve current motion direction (3D corner/edge forgiveness)
+		Vec3 motionDir = v.normalize();
+		Vec3 best = null;
+		double bestScore = -999;
+		for (Vec3 n : nudges) {
+			if (!level.noCollision(player, box.move(n.x, n.y, n.z))) continue;
+			// score by how much this nudge helps continue along current motion
+			double score = n.normalize().dot(motionDir) * 0.25D;
+			// slight preference to smaller vertical pops when moving mostly horizontal
+			score -= Math.abs(n.y) * 0.05D;
+			if (score > bestScore) { bestScore = score; best = n; }
+		}
+		if (best != null) {
+			player.setDeltaMovement(v.x + best.x * 0.15D, v.y + best.y * 0.15D, v.z + best.z * 0.15D);
 			player.hurtMarked = true;
 		}
 	}
