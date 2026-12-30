@@ -1335,8 +1335,15 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize && living instanceof Player p) {
 			Vec3 prev = SMOOTHED_ANCHOR_DIR.get(p.getUUID());
 			if (prev != null && prev.lengthSqr() > 1.0E-6) {
-				anchorDir = prev.scale(0.75D).add(anchorDir.scale(0.25D));
-				if (anchorDir.lengthSqr() > 1.0E-6) anchorDir = anchorDir.normalize();
+				Vec3 blended = prev.scale(0.85D).add(anchorDir.scale(0.15D));
+				if (blended.lengthSqr() > 1.0E-6) blended = blended.normalize();
+				// limit sudden direction swings during anchor handoff
+				double dot = Mth.clamp(prev.dot(blended), -1.0D, 1.0D);
+				if (dot < 0.85D) {
+					// nudge toward blended but keep transition smooth
+					blended = prev.scale(0.92D).add(anchorDir.scale(0.08D)).normalize();
+				}
+				anchorDir = blended;
 			}
 			SMOOTHED_ANCHOR_DIR.put(p.getUUID(), anchorDir);
 		}
