@@ -586,11 +586,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		isRopePushHeldClient = ropePushHeld;
 		BlockPos ropeAnchorBlock = null;
 		int ropeAnchorEntity = -1;
-		// Ctrl clears latched tethers
-		if (ctrlDown) {
-			if (!isPush && (ropePullLatchedBlock != null || ropePullLatchedEntity != -1)) { ropePullLatchedBlock = null; ropePullLatchedEntity = -1; hasChanged = true; }
-			if (isPush && (ropePushLatchedBlock != null || ropePushLatchedEntity != -1)) { ropePushLatchedBlock = null; ropePushLatchedEntity = -1; hasChanged = true; }
-		}
+		// No ratchet: hold to attach, release to detach. Ctrl also clears.
+		if (!ropePullHeld) { ropePullLatchedBlock = null; ropePullLatchedEntity = -1; }
+		if (!ropePushHeld) { ropePushLatchedBlock = null; ropePushLatchedEntity = -1; }
 		if ((ropePullHeld || ropePushHeld))
 		{
 			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
@@ -615,25 +613,15 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				{
 					ropeAnchorBlock = bp;
 				}
-				// ratchet default: set/refresh latched anchor while held
-				if (!isPush) { ropePullLatchedBlock = ropeAnchorBlock; ropePullLatchedEntity = ropeAnchorEntity; }
-				else { ropePushLatchedBlock = ropeAnchorBlock; ropePushLatchedEntity = ropeAnchorEntity; }
 				hasChanged = true;
 			}
 			// no valid anchor -> do not attach (no fallback)
 		}
-		// ratchet: keep latched anchor when not holding
-		if (!isPush && !ropePullHeld && !ctrlDown) {
-			if (ropePullLatchedBlock != null || ropePullLatchedEntity != -1) { ropeAnchorBlock = ropePullLatchedBlock; ropeAnchorEntity = ropePullLatchedEntity; }
-		}
-		if (isPush && !ropePushHeld && !ctrlDown) {
-			if (ropePushLatchedBlock != null || ropePushLatchedEntity != -1) { ropeAnchorBlock = ropePushLatchedBlock; ropeAnchorEntity = ropePushLatchedEntity; }
-		}
-		// reel in/out while tether active/latched (Space = in, Sneak = out)
+		// reel in/out while actively tethered (Space = in, Sneak = out)
 		ropeReelDirClient = 0;
 		int ropeReelDir = 0;
-		boolean tetherActiveForReel = (!isPush && (ropePullHeld || ropePullLatchedBlock != null || ropePullLatchedEntity != -1) && !ctrlDown)
-				|| (isPush && (ropePushHeld || ropePushLatchedBlock != null || ropePushLatchedEntity != -1) && !ctrlDown);
+		boolean tetherActiveForReel = (!isPush && ropePullHeld && (ropeAnchorBlock != null || ropeAnchorEntity != -1) && !ctrlDown)
+				|| (isPush && ropePushHeld && (ropeAnchorBlock != null || ropeAnchorEntity != -1) && !ctrlDown);
 		if (tetherActiveForReel) {
 			hasChanged = true;
 			boolean reelIn = mc.options.keyJump.isDown();
@@ -754,8 +742,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				nbt.putInt("catapultCharge", ironCatapultReleaseTicks);
 				ironCatapultReleaseTicks = 0;
 			}
-			boolean ropePullActive = !isPush && (ropePullHeld || ropePullLatchedBlock != null || ropePullLatchedEntity != -1) && !ctrlDown;
-			boolean ropePushActive = isPush && (ropePushHeld || ropePushLatchedBlock != null || ropePushLatchedEntity != -1) && !ctrlDown;
+			boolean ropePullActive = !isPush && ropePullHeld && !ctrlDown && (ropeAnchorBlock != null || ropeAnchorEntity != -1);
+			boolean ropePushActive = isPush && ropePushHeld && !ctrlDown && (ropeAnchorBlock != null || ropeAnchorEntity != -1);
 			if (ropePullActive)
 			{
 				if (ropeAnchorBlock != null) nbt.putLong("ropePullAnchor", ropeAnchorBlock.asLong());
