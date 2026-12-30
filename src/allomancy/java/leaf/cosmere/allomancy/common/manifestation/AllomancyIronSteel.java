@@ -1355,7 +1355,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 2.1D * forceMultiplier * support; // stronger pull; elastic applied to reel only
+		if (ironStabilize) base = 3.2D * forceMultiplier * support; // stronger pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
 			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
@@ -1368,23 +1368,23 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
 			// Stabilize only error: damp lateral drift perpendicular to intended direction (keeps rope swing feel)
 			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.90D - support * 0.08D, 0.78D, 0.92D);
+			double lateralDamp = Mth.clamp(0.93D - support * 0.06D, 0.84D, 0.94D);
 			vTanKeep = vTanKeep.subtract(lateral.scale(1.0D - lateralDamp));
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.35D, 1.0D); // soften first-contact nudge
 			// Elastic (A) on main reel force only, dynamic by distance/support
-			double elastic = distFactor * (0.85D + 0.25D * support);
-			Vec3 reel = finalDir.scale(base * 0.32D * entryRamp * elastic); // small reel/steer (WASD-driven)
+			double elastic = distFactor * (1.0D + 0.45D * support);
+			Vec3 reel = finalDir.scale(base * 0.45D * entryRamp * elastic); // main reel/steer (WASD-driven)
 			// slight inward tether assist only when actively climbing toward anchors
 			double inward = Math.max(0.0D, finalDir.dot(radial));
-			reel = reel.add(radial.scale(base * 0.10D * inward * entryRamp * elastic));
+			reel = reel.add(radial.scale(base * 0.12D * inward * entryRamp * elastic));
 			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
 			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			Vec3 delta = desired.subtract(current);
 			double curSpeed = current.length();
 			double dLen = delta.length();
 			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-			double maxStepXZ = align < -0.1D ? 0.24D : 0.10D;
-			double maxStepY  = align < -0.1D ? 0.30D : 0.14D;
+			double maxStepXZ = align < -0.1D ? 0.34D : 0.18D;
+			double maxStepY  = align < -0.1D ? 0.42D : 0.22D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
