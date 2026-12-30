@@ -1335,7 +1335,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize && living instanceof Player p) {
 			Vec3 prev = SMOOTHED_ANCHOR_DIR.get(p.getUUID());
 			if (prev != null && prev.lengthSqr() > 1.0E-6) {
-				Vec3 blended = prev.scale(0.72D).add(anchorDir.scale(0.28D));
+				Vec3 blended = prev.scale(0.65D).add(anchorDir.scale(0.35D));
 				if (blended.lengthSqr() > 1.0E-6) blended = blended.normalize();
 				// limit sudden direction swings during anchor handoff
 				double dot = Mth.clamp(prev.dot(blended), -1.0D, 1.0D);
@@ -1362,7 +1362,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 2.2D * forceMultiplier * support; // stronger pull; elastic applied to reel only
+		if (ironStabilize) base = 2.4D * forceMultiplier * support; // stronger pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
 			// Additive multi-rope model: preserve momentum, add anchor pulls/stabilization on top.
@@ -1370,17 +1370,20 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Light stabilization only: counter unintended lateral drift relative to intended direction
 			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
 			double lateralDamp = Mth.clamp(0.04D + support * 0.04D, 0.02D, 0.08D);
-			Vec3 correction = lateral.scale(-lateralDamp);
+			Vec3 correction = Vec3.ZERO;
+			if (lateral.lengthSqr() > 0.0009D) { // deadzone prevents steady-hold wobble
+				correction = lateral.scale(-lateralDamp);
+			}
 			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
 			double elastic = distFactor * (1.0D + 0.45D * support);
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
-			Vec3 pull = finalDir.scale(base * 0.46D * entryRamp * elastic);
+			Vec3 pull = finalDir.scale(base * 0.48D * entryRamp * elastic);
 			double inward = Math.max(0.0D, finalDir.dot(anchorDir));
 			pull = pull.add(anchorDir.scale(base * 0.08D * inward * entryRamp * elastic));
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.20D;
-			double maxStepY  = 0.24D;
+			double maxStepXZ = 0.22D;
+			double maxStepY  = 0.26D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
