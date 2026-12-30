@@ -1365,37 +1365,27 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize) base = 3.2D * forceMultiplier * support; // stronger pull; elastic applied to reel only
 		Vec3 next;
 		if (ironClimbSwing) {
-			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
-			Vec3 radial = anchorDir.scale(0.75D).add(intendedN.scale(0.25D));
-			if (radial.lengthSqr() < 1.0E-6) radial = anchorDir;
-			radial = radial.normalize();
-			double vRad = current.dot(radial);
-			Vec3 vTan = current.subtract(radial.scale(vRad));
-			double vRadKeep = vRad < -0.02D ? (vRad * 0.72D) : (vRad * 0.96D); // soft taut only on clear outward motion
-			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
-			// Stabilize only error: damp lateral drift perpendicular to intended direction (keeps rope swing feel)
-			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
-			double lateralDamp = Mth.clamp(0.93D - support * 0.06D, 0.84D, 0.94D);
-			vTanKeep = vTanKeep.subtract(lateral.scale(1.0D - lateralDamp));
-			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.35D, 1.0D); // soften first-contact nudge
-			// Elastic (A) on main reel force only, dynamic by distance/support
+			// Additive multi-rope model: preserve momentum, add anchor pulls/stabilization on top.
+			Vec3 v = current;
+			// Light stabilization only: counter unintended lateral drift relative to intended direction
+			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
+			double lateralDamp = Mth.clamp(0.06D + support * 0.06D, 0.04D, 0.12D);
+			Vec3 correction = lateral.scale(-lateralDamp);
+			// Elastic (A) main reel pull; multiple anchors contribute via solver-combined directions
 			double elastic = distFactor * (1.0D + 0.45D * support);
-			Vec3 reel = finalDir.scale(base * 0.40D * entryRamp * elastic); // main reel/steer (WASD-driven)
-			// slight inward tether assist only when actively climbing toward anchors
-			double inward = Math.max(0.0D, finalDir.dot(radial));
-			reel = reel.add(radial.scale(base * 0.12D * inward * entryRamp * elastic));
-			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
-			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-			Vec3 delta = desired.subtract(current);
-			double curSpeed = current.length();
-			double dLen = delta.length();
-			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-			double maxStepXZ = align < -0.1D ? 0.28D : 0.14D;
-			double maxStepY  = align < -0.1D ? 0.34D : 0.18D;
+			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.45D, 1.0D);
+			Vec3 pull = finalDir.scale(base * 0.45D * entryRamp * elastic);
+			double inward = Math.max(0.0D, finalDir.dot(anchorDir));
+			pull = pull.add(anchorDir.scale(base * 0.08D * inward * entryRamp * elastic));
+			Vec3 delta = pull.add(correction);
+			// Cap added force per tick (smooth), but do not rebuild velocity from a target
+			double maxStepXZ = 0.20D;
+			double maxStepY  = 0.24D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
-			next = current.add(new Vec3(dx, dy, dz));
+			next = v.add(new Vec3(dx, dy, dz));
+			next = VectorHelper.ClampMagnitude(next, 3.0F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
 			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
