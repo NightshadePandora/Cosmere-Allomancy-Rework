@@ -92,6 +92,7 @@ public class SpiritwebCapability implements ISpiritweb
 	public int ropePushAnchorEntity = -1;
 	public int ropePullStrength = 100;
 	public int ropePushStrength = 100;
+	public int ropeReelDir = 0; // -1 reel out, 1 reel in
 	public boolean ironTetherActive = false;
 	public double intendedDirX = 0;
 	public double intendedDirY = 0;

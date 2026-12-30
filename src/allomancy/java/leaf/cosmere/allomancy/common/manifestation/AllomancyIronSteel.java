@@ -86,6 +86,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	public static boolean isRopePushHeldClient = false;
 	private static boolean wasRopePullHeldClient = false;
 	private static boolean wasRopePushHeldClient = false;
+	private static BlockPos ropePullLatchedBlock = null;
+	private static int ropePullLatchedEntity = -1;
+	private static BlockPos ropePushLatchedBlock = null;
+	private static int ropePushLatchedEntity = -1;
+	private static int ropeReelDirClient = 0;
 	private static int rmbHoldTicksClient = 0;
 	private static boolean wasMoveKeyDownClient = false;
 	private static boolean wasCtrlDownClient = false;
@@ -576,6 +581,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		isRopePushHeldClient = ropePushHeld;
 		BlockPos ropeAnchorBlock = null;
 		int ropeAnchorEntity = -1;
+		// Ctrl clears latched tethers
+		if (ctrlDown) {
+			if (!isPush && (ropePullLatchedBlock != null || ropePullLatchedEntity != -1)) { ropePullLatchedBlock = null; ropePullLatchedEntity = -1; hasChanged = true; }
+			if (isPush && (ropePushLatchedBlock != null || ropePushLatchedEntity != -1)) { ropePushLatchedBlock = null; ropePushLatchedEntity = -1; hasChanged = true; }
+		}
 		if ((ropePullHeld || ropePushHeld))
 		{
 			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
@@ -600,9 +610,31 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				{
 					ropeAnchorBlock = bp;
 				}
+				// ratchet default: set/refresh latched anchor while held
+				if (!isPush) { ropePullLatchedBlock = ropeAnchorBlock; ropePullLatchedEntity = ropeAnchorEntity; }
+				else { ropePushLatchedBlock = ropeAnchorBlock; ropePushLatchedEntity = ropeAnchorEntity; }
 				hasChanged = true;
 			}
 			// no valid anchor -> do not attach (no fallback)
+		}
+		// ratchet: keep latched anchor when not holding
+		if (!isPush && !ropePullHeld && !ctrlDown) {
+			if (ropePullLatchedBlock != null || ropePullLatchedEntity != -1) { ropeAnchorBlock = ropePullLatchedBlock; ropeAnchorEntity = ropePullLatchedEntity; }
+		}
+		if (isPush && !ropePushHeld && !ctrlDown) {
+			if (ropePushLatchedBlock != null || ropePushLatchedEntity != -1) { ropeAnchorBlock = ropePushLatchedBlock; ropeAnchorEntity = ropePushLatchedEntity; }
+		}
+		// reel in/out while tether active/latched (Space = in, Sneak = out)
+		ropeReelDirClient = 0;
+		int ropeReelDir = 0;
+		boolean tetherActiveForReel = (!isPush && (ropePullHeld || ropePullLatchedBlock != null || ropePullLatchedEntity != -1) && !ctrlDown)
+				|| (isPush && (ropePushHeld || ropePushLatchedBlock != null || ropePushLatchedEntity != -1) && !ctrlDown);
+		if (tetherActiveForReel) {
+			hasChanged = true;
+			boolean reelIn = mc.options.keyJump.isDown();
+			boolean reelOut = mc.options.keyShift.isDown();
+			if (reelIn && !reelOut) { ropeReelDir = 1; ropeReelDirClient = 1; }
+			else if (reelOut && !reelIn) { ropeReelDir = -1; ropeReelDirClient = -1; }
 		}
 		if (!isPush && wasRopePullHeldClient != ropePullHeld) hasChanged = true;
 		if (isPush && wasRopePushHeldClient != ropePushHeld) hasChanged = true;
@@ -716,18 +748,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				nbt.putInt("catapultCharge", ironCatapultReleaseTicks);
 				ironCatapultReleaseTicks = 0;
 			}
-			if (ropePullHeld && !isPush)
+			boolean ropePullActive = !isPush && (ropePullHeld || ropePullLatchedBlock != null || ropePullLatchedEntity != -1) && !ctrlDown;
+			boolean ropePushActive = isPush && (ropePushHeld || ropePushLatchedBlock != null || ropePushLatchedEntity != -1) && !ctrlDown;
+			if (ropePullActive)
 			{
 				if (ropeAnchorBlock != null) nbt.putLong("ropePullAnchor", ropeAnchorBlock.asLong());
 				if (ropeAnchorEntity != -1) nbt.putInt("ropePullAnchorEntity", ropeAnchorEntity);
 				nbt.putInt("ropePullStrength", ropePullStrengthClient);
 			}
-			if (ropePushHeld && isPush)
+			if (ropePushActive)
 			{
 				if (ropeAnchorBlock != null) nbt.putLong("ropePushAnchor", ropeAnchorBlock.asLong());
 				if (ropeAnchorEntity != -1) nbt.putInt("ropePushAnchorEntity", ropeAnchorEntity);
 				nbt.putInt("ropePushStrength", ropePushStrengthClient);
 			}
+			if (ropeReelDirClient != 0) nbt.putInt("ropeReelDir", ropeReelDirClient);
 			Allomancy.packetHandler().sendToServer(new SyncPushPullMessage(nbt));
 		}
 	}
@@ -849,6 +884,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		data.lockActive = false;
 	}
 
+	private static final java.util.Map<UUID, Double> ROPE_LENGTH = new java.util.HashMap<>();
+
 	private void applyRope(SpiritwebCapability data)
 	{
 		final LivingEntity living = data.getLiving();
@@ -857,7 +894,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		final BlockPos anchorBlock = isPush ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
 		final int anchorEntityId = isPush ? data.ropePushAnchorEntity : data.ropePullAnchorEntity;
 		final int strengthPct = Mth.clamp(isPush ? data.ropePushStrength : data.ropePullStrength, 5, 100);
-		if (anchorBlock == null && anchorEntityId == -1) return;
+		if (anchorBlock == null && anchorEntityId == -1) {
+			ROPE_LENGTH.remove(player.getUUID());
+			return;
+		}
 
 		Vec3 anchorPos = null;
 		if (anchorEntityId != -1)
@@ -869,55 +909,49 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		{
 			anchorPos = anchorBlock.getCenter();
 		}
-		if (anchorPos == null) return;
+		if (anchorPos == null) { ROPE_LENGTH.remove(player.getUUID()); return; }
 
 		Vec3 center = living.position().add(0, living.getBbHeight() * 0.5D, 0);
 		Vec3 diff = isPush ? center.subtract(anchorPos) : anchorPos.subtract(center);
 		double dist = diff.length();
 		if (dist < 1.0E-4D) return;
-		if (dist > getRange(data)) return;
+		double maxRange = getRange(data);
+		if (dist > maxRange + 1.0D) { ROPE_LENGTH.remove(player.getUUID()); return; }
 		Vec3 dir = diff.normalize();
 
 		double strengthFactor = Mth.clamp(strengthPct, 5, 100) / 100.0D;
-		double forceMultiplier = strengthFactor * getBurnMultiplier(data);
-		double base = (isPush ? 0.22D : 0.35D) * strengthFactor;
-		base *= (1.0D + Math.min(2.0D, getStrength(data, false) * 0.05D));
-		base *= getSteelMovementWeightFactor(player);
-		// Iron Climb: slightly stronger rope assist for actual climbing feel
-		if (!isPush && data.getState(this) == 1) {
-			base *= 1.25D;
-		}
+		double burn = getBurnMultiplier(data);
+		double allomancy = 1.0D + Math.min(2.0D, getStrength(data, false) * 0.05D);
+		UUID id = player.getUUID();
+		double ropeLen = ROPE_LENGTH.getOrDefault(id, dist);
+		// Reel: Space = in, Sneak = out (client sends ropeReelDir while tether active)
+		double reelSpeed = (isPush ? 0.18D : 0.22D) * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
+		if (data.ropeReelDir > 0) ropeLen -= reelSpeed;
+		if (data.ropeReelDir < 0) ropeLen += reelSpeed;
+		ropeLen = Mth.clamp(ropeLen, 1.5D, Math.max(2.0D, maxRange));
+		ROPE_LENGTH.put(id, ropeLen);
 
+		// Tether length constraint (soft/rope-like): pull when beyond rope length
+		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
-
-		// Lock: fixed-radius rope constraint (tangential allowed, radial locked)
-		if (data.lockActive)
-		{
-			Vec3 radial = dir.scale(vel.dot(dir));
-			Vec3 tangential = vel.subtract(radial);
-			Vec3 constrained = tangential;
-			if (data.braceActive)
-			{
-				constrained = tangential.scale(0.70D);
+		if (stretch > 0.0D) {
+			double base = (isPush ? 0.18D : 0.28D) * strengthFactor * burn * allomancy;
+			base *= getSteelMovementWeightFactor(player);
+			base *= Mth.clamp(0.35D + stretch * 0.12D, 0.35D, 2.2D);
+			// Additive pull (current system), preserve momentum
+			Vec3 add = dir.scale(base);
+			// damp outward radial velocity a bit when taut
+			double outward = -vel.dot(dir); // moving away from anchor (for pull, away means dot negative vs dir)
+			if (outward > 0) {
+				add = add.add(dir.scale(Math.min(outward * 0.25D, 0.25D)));
 			}
-			player.setDeltaMovement(constrained.add(dir.scale(Math.min(base, 0.08D))));
+			player.setDeltaMovement(vel.add(add));
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
-			return;
+		} else {
+			// slack: no hard pull; tiny damping only to keep rope feel stable
+			player.fallDistance = 0.0F;
 		}
-
-		// Braced: reduce oscillation / stronger hold
-		if (data.braceActive)
-		{
-			base *= 0.85D;
-			Vec3 radial = dir.scale(vel.dot(dir));
-			Vec3 tangential = vel.subtract(radial);
-			player.setDeltaMovement(tangential.scale(0.85D).add(radial.scale(0.95D)));
-		}
-
-		player.setDeltaMovement(player.getDeltaMovement().add(dir.scale(base)));
-		player.hurtMarked = true;
-		player.fallDistance = 0.0F;
 	}
 
 	private Vec3 computeAnchorDirection(SpiritwebCapability data, boolean pushSide, boolean includeOther)
