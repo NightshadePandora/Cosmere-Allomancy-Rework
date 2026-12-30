@@ -939,32 +939,35 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		ropeLen = Mth.clamp(ropeLen, 1.5D, Math.max(2.0D, maxRange));
 		ROPE_LENGTH.put(id, ropeLen);
 
-		// Tether length constraint (soft/rope-like): pull when beyond rope length
+		// Tether length constraint (frapple-like): preserve swing (tangential momentum), constrain radial stretch
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
 		if (stretch > 0.0D) {
-			double base = (isPush ? 0.10D : 0.16D) * strengthFactor * burn * allomancy;
+			double base = (isPush ? 0.12D : 0.22D) * strengthFactor * burn * allomancy;
 			base *= getSteelMovementWeightFactor(player);
-			base *= Mth.clamp(0.20D + stretch * 0.06D, 0.20D, 1.2D);
-			// Dampen existing velocity when taut to prevent bounce, then add gentle pull
-			vel = vel.scale(0.96D);
-			// damp radial component (both outward and inward overshoot)
-			double radialSpeed = vel.dot(dir);
-			vel = vel.subtract(dir.scale(radialSpeed * 0.18D));
-			Vec3 add = dir.scale(base);
-			// extra damping when moving away from anchor while taut
-			double outward = -vel.dot(dir);
+			base *= Mth.clamp(0.35D + stretch * 0.10D, 0.35D, 1.8D);
+
+			// Keep tangential (swing) momentum; only correct radial motion when taut
+			double radialSpeed = vel.dot(dir); // positive = moving toward anchor
+			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
+			Vec3 radial = dir.scale(radialSpeed);
+
+			// damp outward radial velocity (prevents bounce), keep inward flow
+			double outward = -radialSpeed;
 			if (outward > 0) {
-				add = add.add(dir.scale(Math.min(outward * 0.35D, 0.18D)));
+				radial = dir.scale(radialSpeed + outward * 0.55D); // reduce outward component
 			}
-			Vec3 next = vel.add(add);
-			next = VectorHelper.ClampMagnitude(next, 1.6F);
+
+			// gentle inward pull to take up slack/stretch
+			Vec3 pull = dir.scale(base);
+			Vec3 next = tangential.scale(0.995D).add(radial).add(pull);
+			next = VectorHelper.ClampMagnitude(next, 2.2F);
 			player.setDeltaMovement(next);
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		} else {
-			// slack: light damping to keep rope feel stable
-			player.setDeltaMovement(vel.scale(0.995D));
+			// slack: preserve momentum (swing feel)
+			player.setDeltaMovement(vel.scale(0.998D));
 			player.fallDistance = 0.0F;
 		}
 	}
