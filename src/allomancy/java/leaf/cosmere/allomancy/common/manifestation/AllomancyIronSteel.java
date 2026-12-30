@@ -1209,7 +1209,11 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 	}
 
-	private double[] solveAnchorWeights(List<Vec3> forces, Vec3 intended)
+	private double[] solveAnchorWeights(List<Vec3> forces, Vec3 intended) {
+		return solveAnchorWeights(forces, intended, false);
+	}
+
+	private double[] solveAnchorWeights(List<Vec3> forces, Vec3 intended, boolean ironStabilize)
 	{
 		int n = forces.size();
 		double[] w = new double[n];
@@ -1224,7 +1228,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double sum = 0;
 		for (int i = 0; i < n; i++) {
 			double d = forces.get(i).normalize().dot(intendedN);
-			w[i] = Math.max(0.0D, d);
+			if (ironStabilize) {
+				// keep side anchors available for residual stabilization
+				w[i] = Math.max(0.0D, d) + (d > -0.25D && d <= 0.15D ? 0.08D : 0.0D);
+			} else {
+				w[i] = Math.max(0.0D, d);
+			}
 			sum += w[i];
 		}
 		if (sum < 1.0E-6) {
@@ -1232,8 +1241,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			return w; // all zeros
 		}
 		for (int i = 0; i < n; i++) w[i] /= sum;
-		// small residual correction passes
-		for (int iter = 0; iter < 4; iter++) {
+		// residual correction passes (more passes for stabilization)
+		int passes = ironStabilize ? 8 : 4;
+		for (int iter = 0; iter < passes; iter++) {
 			Vec3 approx = Vec3.ZERO;
 			for (int i = 0; i < n; i++) approx = approx.add(forces.get(i).normalize().scale(w[i]));
 			if (approx.lengthSqr() < 1.0E-8) break;
@@ -1265,21 +1275,33 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double maxRange = getRange(data);
 
 		List<Vec3> forces = new ArrayList<>();
+		List<Double> distanceFactors = new ArrayList<>();
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
 		for (BlockPos pos : blocks) {
 			if (!pos.closerThan(living.blockPosition(), maxRange)) continue;
-			Vec3 dir = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
-			if (dir.lengthSqr() < 1.0E-6) continue;
-			dir = dir.normalize();
+			Vec3 diff = isPush ? center.subtract(pos.getCenter()) : pos.getCenter().subtract(center);
+			double dist = diff.length();
+			if (dist < 1.0E-6) continue;
+			Vec3 dir = diff.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= -0.05D) continue; // allow slightly misaligned anchors so group can still support
+			if (!ironStabilize && dot <= -0.05D) continue; // steel/other: keep existing gating
+			if (ironStabilize && dot <= -0.75D) continue; // iron: allow side anchors for stabilization
 			forces.add(dir);
+			// Elastic (A): farther anchors pull stronger, closer softer
+			double elastic = Mth.clamp(0.25D + (dist / Math.max(1.0D, maxRange)) * 0.95D, 0.25D, 1.2D);
+			distanceFactors.add(elastic);
 		}
-		applyWeightedFlightImpulse(data, living, intended, forces, weight);
+		applyWeightedFlightImpulse(data, living, intended, forces, distanceFactors, weight);
 	}
-	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, int weight)
+	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, int weight) {
+		applyWeightedFlightImpulse(data, living, intended, forces, null, weight);
+	}
+
+	private void applyWeightedFlightImpulse(SpiritwebCapability data, LivingEntity living, Vec3 intended, List<Vec3> forces, List<Double> distanceFactors, int weight)
 	{
 		if (forces.isEmpty()) return;
-		double[] ws = solveAnchorWeights(forces, intended);
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
+		double[] ws = solveAnchorWeights(forces, intended, ironStabilize);
 
 		// RMB push-system feel (dynamic strength adjustment), steered by anchor/weight solver.
 		// User-tuned baseline: equivalent to RMB push strength at 23%.
@@ -1297,6 +1319,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 combinedAnchorDir = Vec3.ZERO;
 		double totalW = 0.0D;
 		double alignSum = 0.0D;
+		double distSum = 0.0D;
 		int supportCount = 0;
 		for (int i = 0; i < forces.size(); i++) {
 			double w = ws[i];
@@ -1304,10 +1327,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			Vec3 n = forces.get(i).normalize();
 			combinedAnchorDir = combinedAnchorDir.add(n.scale(w));
 			alignSum += w * Math.max(0.0D, n.dot(intendedN));
+			if (distanceFactors != null && i < distanceFactors.size()) distSum += w * distanceFactors.get(i); else distSum += w;
 			totalW += w;
 			supportCount++;
 		}
 		if (totalW <= 1.0E-6 || combinedAnchorDir.lengthSqr() < 1.0E-6 || supportCount == 0) return;
+		double distFactor = ironStabilize ? Mth.clamp(distSum / Math.max(1.0E-6, totalW), 0.25D, 1.2D) : 1.0D;
 
 		// Group support: many anchors working together increase support; one weak anchor is weaker.
 		double support = Mth.clamp(alignSum * Math.min(1.0D, 0.6D + supportCount * 0.2D), 0.0D, 1.0D);
@@ -1328,6 +1353,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
+		if (ironStabilize) base = 2.10D * forceMultiplier * support * distFactor; // stronger, elastic with distance
 		Vec3 next;
 		if (ironClimbSwing) {
 			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
@@ -1339,6 +1365,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Tether: resist flying away from anchors, but don't suck player into anchor/wall.
 			double vRadKeep = vRad < 0 ? (vRad * 0.55D) : (vRad * 0.82D);
 			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
+			// Dynamic stability: counter unintended sideways motion relative to intended direction
+			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
+			double lateralDamp = Mth.clamp(0.88D - support * 0.10D, 0.75D, 0.90D);
+			vTanKeep = vTanKeep.subtract(lateral.scale(1.0D - lateralDamp));
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.25D, 1.0D); // soften first-contact nudge
 			Vec3 reel = finalDir.scale(base * 0.30D * entryRamp); // intended direction leads (WASD)
 			// small inward tether assist only when intended direction agrees with anchor
@@ -1393,19 +1423,25 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		List<Entity> valid = new ArrayList<>();
 		List<Vec3> forces = new ArrayList<>();
+		List<Double> distanceFactors = new ArrayList<>();
+		boolean ironStabilize = !isPush && data.getState(this) == 1;
 		for (int i = entities.size() - 1; i >= 0; i--) {
 			Entity targetEntity = living.level().getEntity(entities.get(i));
 			if (targetEntity == null) { entities.remove(i); continue; }
 			if (!targetEntity.blockPosition().closerThan(living.blockPosition(), maxRange)) continue;
-			Vec3 dir = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
-			if (dir.lengthSqr() < 1.0E-6) continue;
-			dir = dir.normalize();
+			Vec3 diff = isPush ? center.subtract(targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0)) : targetEntity.position().add(0, targetEntity.getBbHeight() * 0.5D, 0).subtract(center);
+			double dist = diff.length();
+			if (dist < 1.0E-6) continue;
+			Vec3 dir = diff.normalize();
 			double dot = dir.dot(intended);
-			if (dot <= -0.05D) continue;
+			if (!ironStabilize && dot <= -0.05D) continue;
+			if (ironStabilize && dot <= -0.75D) continue;
 			valid.add(targetEntity);
 			forces.add(dir);
+			double elastic = Mth.clamp(0.25D + (dist / Math.max(1.0D, maxRange)) * 0.95D, 0.25D, 1.2D);
+			distanceFactors.add(elastic);
 		}
-		applyWeightedFlightImpulse(data, living, intended, forces, weight);
+		applyWeightedFlightImpulse(data, living, intended, forces, distanceFactors, weight);
 
 		for (Entity targetEntity : valid) {
 			if (targetEntity instanceof ItemEntity itemEntity && living instanceof Player player) {
