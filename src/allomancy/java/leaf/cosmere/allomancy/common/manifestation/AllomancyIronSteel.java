@@ -1335,13 +1335,13 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize && living instanceof Player p) {
 			Vec3 prev = SMOOTHED_ANCHOR_DIR.get(p.getUUID());
 			if (prev != null && prev.lengthSqr() > 1.0E-6) {
-				Vec3 blended = prev.scale(0.85D).add(anchorDir.scale(0.15D));
+				Vec3 blended = prev.scale(0.80D).add(anchorDir.scale(0.20D));
 				if (blended.lengthSqr() > 1.0E-6) blended = blended.normalize();
 				// limit sudden direction swings during anchor handoff
 				double dot = Mth.clamp(prev.dot(blended), -1.0D, 1.0D);
 				if (dot < 0.85D) {
 					// nudge toward blended but keep transition smooth
-					blended = prev.scale(0.92D).add(anchorDir.scale(0.08D)).normalize();
+					blended = prev.scale(0.88D).add(anchorDir.scale(0.12D)).normalize();
 				}
 				anchorDir = blended;
 			}
@@ -1371,7 +1371,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			radial = radial.normalize();
 			double vRad = current.dot(radial);
 			Vec3 vTan = current.subtract(radial.scale(vRad));
-			double vRadKeep = vRad < 0 ? (vRad * 0.45D) : (vRad * 0.94D); // slightly softer initial taut snap
+			double vRadKeep = vRad < -0.02D ? (vRad * 0.72D) : (vRad * 0.96D); // soft taut only on clear outward motion
 			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
 			// Stabilize only error: damp lateral drift perpendicular to intended direction (keeps rope swing feel)
 			Vec3 lateral = vTanKeep.subtract(intendedN.scale(vTanKeep.dot(intendedN)));
