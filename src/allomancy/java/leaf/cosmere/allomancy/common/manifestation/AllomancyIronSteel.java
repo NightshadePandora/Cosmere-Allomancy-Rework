@@ -1325,19 +1325,45 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-		// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
-		Vec3 delta = desired.subtract(current);
-		double dLen = delta.length();
-		double curSpeed = current.length();
-		double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
-		// Tuned separately but intended to feel equal in all 3 dimensions (vertical fights gravity).
-		double maxStepXZ = align < -0.1D ? 0.26D : 0.07D;
-		double maxStepY  = align < -0.1D ? 0.36D : 0.12D;
-		double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
-		double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
-		double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
-		Vec3 next = current.add(new Vec3(dx, dy, dz));
+		Vec3 next;
+		if (ironClimbSwing) {
+			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
+			Vec3 radial = anchorDir; // toward anchors
+			double vRad = current.dot(radial);
+			Vec3 vTan = current.subtract(radial.scale(vRad));
+			double vRadKeep = vRad < 0 ? (vRad * 0.35D) : (vRad * 0.98D);
+			Vec3 vTanKeep = vTan.scale(0.992D); // preserve sideways momentum
+			Vec3 reel = finalDir.scale(base * 0.35D); // small reel/steer (WASD-driven)
+			// slight extra inward pull when actively climbing toward anchors
+			double inward = Math.max(0.0D, finalDir.dot(radial));
+			reel = reel.add(radial.scale(base * 0.20D * inward));
+			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
+			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			Vec3 delta = desired.subtract(current);
+			double curSpeed = current.length();
+			double dLen = delta.length();
+			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
+			double maxStepXZ = align < -0.1D ? 0.22D : 0.08D;
+			double maxStepY  = align < -0.1D ? 0.28D : 0.10D;
+			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
+			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
+			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
+			next = current.add(new Vec3(dx, dy, dz));
+		} else {
+			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
+			Vec3 delta = desired.subtract(current);
+			double dLen = delta.length();
+			double curSpeed = current.length();
+			double align = (curSpeed > 1.0E-4 && dLen > 1.0E-6) ? current.normalize().dot(delta.normalize()) : 1.0D;
+			// Tuned separately but intended to feel equal in all 3 dimensions (vertical fights gravity).
+			double maxStepXZ = align < -0.1D ? 0.26D : 0.07D;
+			double maxStepY  = align < -0.1D ? 0.36D : 0.12D;
+			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
+			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
+			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
+			next = current.add(new Vec3(dx, dy, dz));
+		}
 
 		// No artificial hover/clamp. Real anchor vectors provide support; 75% gravity handled in gravity pass.
 		living.stopRiding();
