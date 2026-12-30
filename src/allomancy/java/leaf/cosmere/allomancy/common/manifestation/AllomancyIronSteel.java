@@ -387,9 +387,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
-		boolean ironClimbControl = ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
-		boolean ironTetherAnchorMode = ironClimb && !isPush && ironTetherLatchedClient && !ctrlDown;
-		if ((effectiveKeyDown && !suppressAssist) || steelFlightControl || ironClimbControl || ironTetherAnchorMode)
+		boolean ropePullMovementBlock = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
+		boolean ironClimbControl = ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown && !ropePullMovementBlock;
+		boolean ironTetherAnchorMode = ironClimb && !isPush && ironTetherLatchedClient && !ctrlDown && !ropePullMovementBlock;
+		if ((effectiveKeyDown && !suppressAssist && !ropePullMovementBlock) || steelFlightControl || ironClimbControl || ironTetherAnchorMode)
 		{
 			boolean didMovementSelection = false;
 			if ((ironClimbControl || steelFlightControl || ironTetherAnchorMode) && IronSteelLinesThread.getInstance() != null) {
