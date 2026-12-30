@@ -454,7 +454,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					if (!newBlocks.isEmpty() || !newEntities.isEmpty()) {
 						long now = player.level().getGameTime();
 						lastFlightAnchorFoundTick = now;
-						boolean canReplace = (now - lastFlightAnchorSelectionTick) >= 4 || (blocks.isEmpty() && entities.isEmpty());
+						int replaceTicks = ironClimbControl ? 8 : 4;
+						boolean canReplace = (now - lastFlightAnchorSelectionTick) >= replaceTicks || (blocks.isEmpty() && entities.isEmpty());
 						if (canReplace) {
 							blocks.clear(); blocks.addAll(newBlocks);
 							entities.clear(); entities.addAll(newEntities);
@@ -1315,7 +1316,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Blend intended direction (smooth control) with real anchor direction (anchors still matter).
 		boolean ironClimbSwing = !isPush && data.getState(this) == 1;
-		double anchorInfluence = ironClimbSwing ? (0.10D + 0.15D * support) : 0.0D; // Iron: intended leads; anchors gate/stabilize
+		double anchorInfluence = ironClimbSwing ? (0.05D + 0.10D * support) : 0.0D; // Iron: intended leads; anchors gate/stabilize
 		Vec3 intendedForMove = intendedN;
 		// Slight upward bias for lateral movement to keep flight line straighter (still anchor-gated by support).
 		if (!ironClimbSwing && Math.abs(intendedN.y) < 0.15D && (Math.abs(intendedN.x) + Math.abs(intendedN.z)) > 0.1D) {
@@ -1330,19 +1331,19 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 next;
 		if (ironClimbSwing) {
 			// V2-lite tether constraint: preserve tangential swing, damp outward radial (taut), reel in with input.
-			Vec3 radial = anchorDir.scale(0.75D).add(intendedN.scale(0.25D));
+			Vec3 radial = anchorDir.scale(0.55D).add(intendedN.scale(0.45D));
 			if (radial.lengthSqr() < 1.0E-6) radial = anchorDir;
 			radial = radial.normalize();
 			double vRad = current.dot(radial);
 			Vec3 vTan = current.subtract(radial.scale(vRad));
 			// Tether: resist flying away from anchors, but don't suck player into anchor/wall.
-			double vRadKeep = vRad < 0 ? (vRad * 0.45D) : (vRad * 0.85D);
-			Vec3 vTanKeep = vTan.scale(0.994D); // preserve sideways momentum
-			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.35D, 1.0D); // soften first-contact nudge
-			Vec3 reel = finalDir.scale(base * 0.34D * entryRamp); // intended direction leads (WASD)
+			double vRadKeep = vRad < 0 ? (vRad * 0.55D) : (vRad * 0.82D);
+			Vec3 vTanKeep = vTan.scale(0.995D); // preserve sideways momentum
+			double entryRamp = Mth.clamp((support - 0.08D) / 0.25D, 0.25D, 1.0D); // soften first-contact nudge
+			Vec3 reel = finalDir.scale(base * 0.30D * entryRamp); // intended direction leads (WASD)
 			// small inward tether assist only when intended direction agrees with anchor
 			double inward = Math.max(0.0D, finalDir.dot(radial));
-			reel = reel.add(radial.scale(base * 0.08D * inward * entryRamp));
+			reel = reel.add(radial.scale(base * 0.04D * inward * entryRamp));
 			Vec3 desired = vTanKeep.add(radial.scale(vRadKeep)).add(reel);
 			desired = VectorHelper.ClampMagnitude(desired, 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			Vec3 delta = desired.subtract(current);
