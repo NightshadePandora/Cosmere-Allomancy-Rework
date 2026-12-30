@@ -737,6 +737,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			nbt.putInt("weight", IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getWeight() : 0);
 			nbt.putBoolean("brace", brace);
 			nbt.putBoolean("lock", lock);
+			if (!isPush) nbt.putBoolean("ironTether", ironTetherLatchedClient);
 			nbt.putBoolean("steelJump", steelJump);
 			if (catapultCharging)
 			{
@@ -1408,6 +1409,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironClimbSwing) {
 			// Stable spider-climb: additive pull in intended direction, multi-anchor support for stability.
 			Vec3 v = current;
+			boolean tetherMode = data.ironTetherActive;
 			// Light stabilization only: counter unintended lateral drift relative to intended direction
 			Vec3 lateral = v.subtract(intendedN.scale(v.dot(intendedN)));
 			double lateralDamp = Mth.clamp(0.05D + support * 0.05D, 0.03D, 0.10D);
@@ -1418,16 +1420,22 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Constant, stable pull (no elastic) so multiple anchors feel like steady ropes
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.20D, 0.60D, 1.0D);
 			Vec3 pull = finalDir.scale(base * 0.50D * entryRamp);
+			if (tetherMode) {
+				// Tighten gradually: very stable hold, slow movement, strong damping
+				v = v.scale(0.82D);
+				correction = correction.scale(2.5D).add(v.scale(-0.10D));
+				pull = pull.scale(0.20D);
+			}
 			Vec3 delta = pull.add(correction);
 			// Cap added force per tick (smooth), but do not rebuild velocity from a target
-			double maxStepXZ = 0.16D;
-			double maxStepY  = 0.20D;
+			double maxStepXZ = tetherMode ? 0.06D : 0.16D;
+			double maxStepY  = tetherMode ? 0.08D : 0.20D;
 			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
 			next = v.add(new Vec3(dx, dy, dz));
-			// gentle speed cap for controlled crawl
-			next = VectorHelper.ClampMagnitude(next, 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
+			// gentle speed cap for controlled crawl / tether hold
+			next = VectorHelper.ClampMagnitude(next, tetherMode ? 0.25F : 1.2F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
 			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.

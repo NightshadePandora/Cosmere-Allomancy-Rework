@@ -131,6 +131,7 @@ public class SyncPushPullMessage implements ICosmerePacket
 			if (data.contains("ropePullStrength")) spiritweb.ropePullStrength = data.getInt("ropePullStrength");
 			if (data.contains("ropePushStrength")) spiritweb.ropePushStrength = data.getInt("ropePushStrength");
 			spiritweb.ropeReelDir = data.contains("ropeReelDir") ? data.getInt("ropeReelDir") : 0;
+			if (data.contains("ironTether")) spiritweb.ironTetherActive = data.getBoolean("ironTether");
 
 			if (data.contains("intendedDirX")) {
 				spiritweb.intendedDirX = data.getDouble("intendedDirX");
