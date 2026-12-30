@@ -939,35 +939,25 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		ropeLen = Mth.clamp(ropeLen, 1.5D, Math.max(2.0D, maxRange));
 		ROPE_LENGTH.put(id, ropeLen);
 
-		// Tether length constraint (frapple-like): preserve swing (tangential momentum), constrain radial stretch
+		// Tether length constraint (frapple-like): preserve tangential momentum, only stop outward stretch
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
 		if (stretch > 0.0D) {
-			double base = (isPush ? 0.12D : 0.22D) * strengthFactor * burn * allomancy;
+			double base = (isPush ? 0.10D : 0.18D) * strengthFactor * burn * allomancy;
 			base *= getSteelMovementWeightFactor(player);
-			base *= Mth.clamp(0.35D + stretch * 0.10D, 0.35D, 1.8D);
+			base *= Mth.clamp(0.20D + stretch * 0.18D, 0.20D, 2.8D);
 
-			// Keep tangential (swing) momentum; only correct radial motion when taut
-			double radialSpeed = vel.dot(dir); // positive = moving toward anchor
+			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
-			Vec3 radial = dir.scale(radialSpeed);
-
-			// damp outward radial velocity (prevents bounce), keep inward flow
-			double outward = -radialSpeed;
-			if (outward > 0) {
-				radial = dir.scale(radialSpeed + outward * 0.55D); // reduce outward component
-			}
-
-			// gentle inward pull to take up slack/stretch
-			Vec3 pull = dir.scale(base);
-			Vec3 next = tangential.scale(0.995D).add(radial).add(pull);
-			next = VectorHelper.ClampMagnitude(next, 2.2F);
+			// cancel outward radial escape when taut; keep tangential swing fully
+			double newRadial = radialSpeed;
+			if (radialSpeed < 0) newRadial = radialSpeed * 0.15D;
+			Vec3 next = tangential.add(dir.scale(newRadial)).add(dir.scale(base));
 			player.setDeltaMovement(next);
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		} else {
-			// slack: preserve momentum (swing feel)
-			player.setDeltaMovement(vel.scale(0.998D));
+			// slack: no damping, full momentum
 			player.fallDistance = 0.0F;
 		}
 	}
