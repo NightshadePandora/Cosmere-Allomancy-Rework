@@ -157,30 +157,21 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	}
 
 	@OnlyIn(Dist.CLIENT)
-	private static void spawnIronCatapultPreview(Minecraft mc, Player player)
+	private static void spawnCatapultDirectionPreview(Minecraft mc, Player player, Vec3 intendedLook, Vec3 actualDir)
 	{
 		if (mc.level == null) return;
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle().normalize();
-		Vec3 dir = look;
-		try {
-			IronSteelLinesThread thread = IronSteelLinesThread.getInstance();
-			if (thread != null) {
-				Vec3 anchor = thread.getClosestMetalObject();
-				if (anchor != null) {
-					Vec3 toAnchor = anchor.subtract(eye);
-					if (toAnchor.lengthSqr() > 1.0E-6) {
-						// look-biased, anchor-solved-ish preview
-						dir = toAnchor.normalize().scale(0.65).add(look.scale(0.35)).normalize();
-					}
-				}
-			}
-		} catch (Throwable ignored) {}
 		org.joml.Vector3f ironColor = new org.joml.Vector3f(0.65f, 0.72f, 0.82f);
-		net.minecraft.core.particles.DustParticleOptions dust = new net.minecraft.core.particles.DustParticleOptions(ironColor, 1.0f);
+		org.joml.Vector3f goldColor = new org.joml.Vector3f(0.95f, 0.82f, 0.35f);
+		net.minecraft.core.particles.DustParticleOptions actualDust = new net.minecraft.core.particles.DustParticleOptions(ironColor, 1.0f);
+		net.minecraft.core.particles.DustParticleOptions intendedDust = new net.minecraft.core.particles.DustParticleOptions(goldColor, 0.6f);
 		for (int i = 1; i <= 18; i++) {
-			Vec3 p = eye.add(dir.scale(i * 0.6));
-			mc.level.addParticle(dust, p.x, p.y, p.z, 0.0, 0.0, 0.0);
+			Vec3 p = eye.add(actualDir.normalize().scale(i * 0.6));
+			mc.level.addParticle(actualDust, p.x, p.y, p.z, 0.0, 0.0, 0.0);
+			if (i % 3 == 0) {
+				Vec3 p2 = eye.add(intendedLook.normalize().scale(i * 0.6));
+				mc.level.addParticle(intendedDust, p2.x, p2.y, p2.z, 0.0, 0.0, 0.0);
+			}
 		}
 	}
 
@@ -644,20 +635,62 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		wasRopePullHeldClient = ropePullHeld;
 		wasRopePushHeldClient = ropePushHeld;
 
-		// charged catapult: accumulate/release via local timer
-		boolean movementPressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown();
+		// charged catapult: hold Ctrl+Pull to charge (no actionbar; HUD bar shows charge), release Pull to launch
 		boolean catapultInputDown = catapultCharging;
-		if (ironCatapultChargeTicks > 0 && movementPressed)
-		{
-			ironCatapultChargeTicks = 0;
-			ironCatapultReleaseTicks = 0;
-			hasChanged = true;
+		if (ironCatapultChargeTicks > 0 && ctrlDown && !keyDown) {
+			// Ctrl held but pull released without charging input -> cancel
 		}
-		else if (catapultInputDown)
+		if (catapultInputDown)
 		{
 			ironCatapultChargeTicks++;
-			player.displayClientMessage(Component.literal("Catapult charge: " + Math.min(16, (ironCatapultChargeTicks / 20) + 1) + "/16"), true);
-			spawnIronCatapultPreview(mc, player);
+			// select anchors closest to look direction and show actual launch direction preview
+			Vec3 intendedLook = player.getLookAngle().normalize();
+			Vec3 actualDir = intendedLook;
+			List<BlockPos> catapultBlocks = new ArrayList<>();
+			List<Integer> catapultEntities = new ArrayList<>();
+			if (IronSteelLinesThread.getInstance() != null) {
+				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
+				List<ScoredAnchor> scored = new ArrayList<>();
+				Vec3 origin = player.position().add(0, player.getBbHeight() * 0.5D, 0);
+				double maxRange = getRange(cap);
+				for (BlockPos pos : scanResult.foundBlocks) {
+					Vec3 target = pos.getCenter();
+					Vec3 moveDir = target.subtract(origin); // pull toward anchor
+					double dist = moveDir.length();
+					if (dist < 1.0E-6 || dist > maxRange) continue;
+					moveDir = moveDir.scale(1.0 / dist);
+					double dot = moveDir.dot(intendedLook);
+					if (dot < -0.2D) continue;
+					scored.add(new ScoredAnchor(pos, null, dot, moveDir));
+				}
+				AABB box = player.getBoundingBox().inflate(maxRange);
+				for (Entity ent : level.getEntities(player, box, e -> !e.isSpectator())) {
+					if (!entityContainsMetal(ent)) continue;
+					Vec3 target = ent.position().add(0, ent.getBbHeight() * 0.5D, 0);
+					Vec3 moveDir = target.subtract(origin);
+					double dist = moveDir.length();
+					if (dist < 1.0E-6 || dist > maxRange) continue;
+					moveDir = moveDir.scale(1.0 / dist);
+					double dot = moveDir.dot(intendedLook);
+					if (dot < -0.2D) continue;
+					scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
+				}
+				scored.sort((a, b) -> Double.compare(b.score, a.score));
+				int limit = Math.min(6, scored.size());
+				Vec3 weighted = Vec3.ZERO;
+				for (int i = 0; i < limit; i++) {
+					ScoredAnchor a = scored.get(i);
+					double w = Math.max(0.0D, a.score);
+					weighted = weighted.add(a.moveDir.scale(w));
+					if (a.blockPos != null) catapultBlocks.add(a.blockPos); else if (a.entityId != null) catapultEntities.add(a.entityId);
+				}
+				if (weighted.lengthSqr() > 1.0E-6) actualDir = weighted.normalize();
+			}
+			// store selected anchors for packet send
+			blocks.clear(); entities.clear();
+			blocks.addAll(catapultBlocks);
+			entities.addAll(catapultEntities);
+			spawnCatapultDirectionPreview(mc, player, intendedLook, actualDir);
 			hasChanged = true;
 		}
 		else if (ironCatapultChargeTicks > 0)
@@ -723,7 +756,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
-			if ((!isPush && ironClimb) || (isPush && steelFlight) || (!isPush && ropePullHeld)) {
+			if ((!isPush && ironClimb) || (isPush && steelFlight) || (!isPush && ropePullHeld) || (!isPush && (catapultCharging || ironCatapultReleaseTicks > 0))) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
 
 
@@ -858,21 +891,37 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			data.steelJumpRequested = false;
 		}
 
-		// Charged catapult: Ctrl+Pull release (iron side). Uses pull anchors; if both burning uses push anchors too.
+		// Charged catapult: hold to charge (tension builds, movement blocked), release for rubber-band launch.
+		if (!isPush && data.catapultCharge > 0 && !data.catapultReleaseRequested) {
+			// charging: anchors selected, but pull is blocked while "rope" shortens/tension builds
+			return;
+		}
 		if (!isPush && data.catapultReleaseRequested)
 		{
 			int chargeTicks = Math.max(0, data.catapultCharge);
 			int steps = Mth.clamp((chargeTicks / 20) + 1, 1, 16);
 			double strengthAttr = Math.max(1.0D, getStrength(data, false));
+			double tension = steps / 16.0D; // 0..1 from "shortened rope" / built tension
 			double maxMult = Math.max(1.0D, strengthAttr / 2.0D);
-			double mult = Math.min(maxMult, steps / 2.0D);
-			Vec3 dir = computeAnchorDirection(data, false, otherBurning);
+			double mult = Math.min(maxMult, 0.75D + (tension * 7.25D)); // rubber-band release scales with tension
+			Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+			Vec3 anchorDir = computeAnchorDirection(data, false, otherBurning);
+			Vec3 dir = anchorDir;
+			if (intended.lengthSqr() > 1.0E-6) {
+				Vec3 intendedN = intended.normalize();
+				if (anchorDir.lengthSqr() > 1.0E-4D) {
+					// actual direction = as close as possible to intended, solved from available anchors
+					dir = anchorDir.normalize().scale(0.75D).add(intendedN.scale(0.25D));
+				} else {
+					dir = intendedN;
+				}
+			}
 			if (dir.lengthSqr() > 1.0E-4D)
 			{
 				dir = dir.normalize();
-				double base = 0.35D + (data.pushPullWeight * 0.04D);
+				double base = 0.45D + (data.pushPullWeight * 0.03D);
 				Vec3 launch = dir.scale(base * mult);
-				if (player.onGround()) launch = launch.add(0, Math.min(0.8D, 0.2D * mult), 0);
+				if (player.onGround() && launch.y < 0.25D) launch = new Vec3(launch.x, 0.25D + (tension * 0.35D), launch.z);
 				player.setDeltaMovement(player.getDeltaMovement().add(launch));
 				player.hurtMarked = true;
 				player.fallDistance = 0;
@@ -880,6 +929,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			data.catapultReleaseRequested = false;
 			data.catapultCharge = 0;
 			data.ironTetherActive = false;
+			data.pushBlocks.clear();
+			data.pullBlocks.clear();
+			data.pushEntities.clear();
+			data.pullEntities.clear();
 		}
 
 		applyRope(data);
