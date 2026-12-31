@@ -44,7 +44,8 @@ public class TinVisionHandler {
 			float local = mc.level.getMaxLocalRawBrightness(mc.player.blockPosition()) / 15.0F;
 			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
 			float ramp = (float) Math.pow(lightLevel, 0.35D);
-			float targetStrength = (0.15F + (ramp * 2.40F));
+			float targetStrength = (0.30F + (ramp * 4.80F));
+			if (tin.flaring) targetStrength *= 2.0F; // flaring = double
 			float targetFlaring = tin.flaring ? 1.0F : 0.0F;
 			currentStrength = Mth.lerp(0.18F, currentStrength, targetStrength);
 			currentFlaring = Mth.lerp(0.20F, currentFlaring, targetFlaring);

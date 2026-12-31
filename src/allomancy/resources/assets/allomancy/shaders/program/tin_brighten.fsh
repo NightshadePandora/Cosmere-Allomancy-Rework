@@ -13,13 +13,13 @@ void main() {
 
     // Dark stays near baseline; bright ramps extremely hard.
     float brightRamp = pow(smoothstep(0.08, 1.0, lum), 2.2);
-    float bloomMask = smoothstep(0.35, 1.0, lum);
+    float bloomMask = smoothstep(0.30, 1.0, lum);
 
-    float lift = Strength * brightRamp * (0.6 + lum * 3.5);
-    float bloom = Strength * bloomMask * (0.35 + 1.25 * Flaring) * (0.4 + brightRamp * 1.6);
+    float lift = Strength * brightRamp * (1.2 + lum * 7.0);
+    float bloom = Strength * bloomMask * (0.7 + 2.5 * Flaring) * (0.8 + brightRamp * 3.2);
 
     vec3 rgb = c.rgb + (c.rgb * lift) + vec3(bloom);
     // slight contrast push so dark areas don't wash out as much
-    rgb = mix(rgb, rgb * rgb, 0.08 * Strength);
-    fragColor = vec4(clamp(rgb, 0.0, 4.0), c.a);
+    rgb = mix(rgb, rgb * rgb, 0.06 * Strength);
+    fragColor = vec4(clamp(rgb, 0.0, 8.0), c.a);
 }
