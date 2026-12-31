@@ -45,6 +45,14 @@ public class TinVisionHandler {
 			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
 			float ramp = (float) Math.pow(lightLevel, 0.35D);
 			float targetStrength = (0.30F + (ramp * 4.80F));
+			// Block-light driven scaling (global): keep light level 0 exactly as before; boost 1+.
+			int blockLight = 0;
+			try { blockLight = mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, mc.player.blockPosition()); } catch (Throwable ignored) {}
+			if (blockLight > 0) {
+				float bl = Mth.clamp(blockLight / 15.0F, 0.0F, 1.0F);
+				float blRamp = (float) Math.pow(bl, 0.60D);
+				targetStrength = (0.30F + (ramp * 4.80F)) * (1.0F + (0.35F * blRamp) + (1.25F * bl));
+			}
 			if (tin.flaring) targetStrength *= 2.0F; // flaring = double
 			float targetFlaring = tin.flaring ? 1.0F : 0.0F;
 			currentStrength = Mth.lerp(0.18F, currentStrength, targetStrength);
