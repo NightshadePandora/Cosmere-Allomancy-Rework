@@ -8,7 +8,7 @@ import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.capabilities.world.IScadrial;
 import leaf.cosmere.allomancy.common.capabilities.world.ScadrialCapability;
 import leaf.cosmere.allomancy.common.manifestation.AllomancyIronSteel;
-import leaf.cosmere.allomancy.common.manifestation.AllomancyTin;
+import leaf.cosmere.allomancy.client.TinVisionHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -17,7 +17,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RecipesUpdatedEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.event.sound.PlaySoundEvent;
+
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.event.TickEvent;
@@ -69,27 +69,32 @@ public class AllomancyClientEvents
 		scadrial.tickFog(event, player);
 	}
 
-	@SubscribeEvent
-	public static void onPlaySoundEvent(PlaySoundEvent event)
-	{
-		AllomancyTin.onSound(event);
-	}
+	
 
 	@SubscribeEvent
 	public static void onClientLogin(ClientPlayerNetworkEvent.LoggingIn event)
 	{
+		TinVisionHandler.reset();
 		scheduleHudRefresh(true);
+	}
+
+	@SubscribeEvent
+	public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event)
+	{
+		TinVisionHandler.reset();
 	}
 
 	@SubscribeEvent
 	public static void onClientRespawn(ClientPlayerNetworkEvent.Clone event)
 	{
+		TinVisionHandler.reset();
 		scheduleHudRefresh(true);
 	}
 
 	@SubscribeEvent
 	public static void onClientTick(TickEvent.ClientTickEvent event)
 	{
+		TinVisionHandler.onClientTick(event);
 		if (event.phase != TickEvent.Phase.END) return;
 		Minecraft mc = Minecraft.getInstance();
 		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;

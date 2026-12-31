@@ -306,7 +306,7 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 			viewModelStack.last().pose().get(event.getPoseStack().last().pose());   // not sure that get() is right here
 
 			Minecraft.getInstance().getProfiler().push("cosmere-getDrawSoundIndicator");
-			DrawHelper.drawSquareAtPoint(viewModelStack, Color.WHITE, AllomancyTin.getTinSoundList(), spiritweb.getLiving().getEyePosition());
+			// Tin sound indicator removed (Tin rework: visuals now, sound effects later).
 			Minecraft.getInstance().getProfiler().pop();
 		}
 	}
