@@ -945,14 +945,14 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
 		Vec3 airControl = Vec3.ZERO;
 		if (intended.lengthSqr() > 1.0E-6) {
-			// light WASD pump/steer while swinging (rope only)
-			airControl = intended.normalize().scale(0.035D * (0.7D + strengthFactor * 0.6D));
+			// WASD pump/steer while swinging (rope only)
+			airControl = intended.normalize().scale(0.07D * (0.8D + strengthFactor * 0.8D));
 		}
-		if (stretch > 0.05D) {
+		if (stretch > 0.15D) {
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
 			// preserve tangential fully; remove radial oscillation
-			double correction = Mth.clamp(stretch * 0.06D, 0.0D, 0.20D);
+			double correction = Mth.clamp(stretch * 0.04D, 0.0D, 0.12D);
 			Vec3 next = tangential.add(dir.scale(correction)).add(airControl);
 			// reel controls
 			if (data.ropeReelDir > 0) {
