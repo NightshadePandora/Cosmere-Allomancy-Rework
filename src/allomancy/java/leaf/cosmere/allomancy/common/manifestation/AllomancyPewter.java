@@ -42,8 +42,7 @@ public class AllomancyPewter extends AllomancyManifestation
 
 		// Replace old pewter buff with direct, controlled effects.
 		data.removeEffect(EffectsHelper.getEffectUUID(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), livingEntity));
-		int resistAmp = flaring ? 1 : 0; // Resistance I / II
-		livingEntity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 20, resistAmp, false, false, true));
+		// No vanilla Resistance effect (kept hidden/explicit via direct damage reduction in hurt handler).
 
 		// Ensure buffer exists while active (handles activation/flares without fake cracks)
 		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
@@ -198,10 +197,14 @@ public class AllomancyPewter extends AllomancyManifestation
 		boolean flaring = pewter.isFlaring(data);
 		normalizePewterBuffer(asm, flaring, false);
 
-		float damage = event.getAmount();
+		// Vanilla-like resistance without showing the potion effect.
+		// Resistance I = 20%, Resistance II = 40%.
+		float original = event.getAmount();
+		float resist = flaring ? 0.40F : 0.20F;
+		float damage = original * (1.0F - resist);
 		// Determine how many hearts affected by the (post-resistance) damage
 		int heartsAffected = (int) Math.ceil(Math.max(0.0F, damage) / 2.0F);
-		if (heartsAffected <= 0) return;
+		if (heartsAffected < 0) heartsAffected = 0;
 		heartsAffected = Math.min(10, heartsAffected);
 
 		int[] buf = asm.getPewterBuffer();
@@ -214,14 +217,15 @@ public class AllomancyPewter extends AllomancyManifestation
 			}
 		}
 
+		float remaining = damage;
 		if (cracked > 0) {
 			// Absorb the portion of damage corresponding to cracked hearts
 			float absorbed = Math.min(damage, cracked * 2.0F);
-			float remaining = Math.max(0.0F, damage - absorbed);
-			event.setAmount(remaining);
+			remaining = Math.max(0.0F, damage - absorbed);
 			if (data instanceof SpiritwebCapability cap) {
 				cap.syncToClients(null);
 			}
 		}
+		event.setAmount(remaining);
 	}
 }
