@@ -947,7 +947,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		Vec3 airControl = Vec3.ZERO;
 		if (intended.lengthSqr() > 1.0E-6) {
 			// WASD pump/steer while swinging (rope only)
-			airControl = intended.normalize().scale(0.035D * (0.7D + strengthFactor * 0.6D));
+			airControl = intended.normalize().scale(0.06D * (0.8D + strengthFactor * 0.8D));
 		}
 		if (stretch > 0.05D) {
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
