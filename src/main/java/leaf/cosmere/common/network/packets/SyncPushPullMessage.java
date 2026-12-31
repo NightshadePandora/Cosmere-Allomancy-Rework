@@ -107,9 +107,13 @@ public class SyncPushPullMessage implements ICosmerePacket
 			}
 			if (data.contains("catapultCharge")) {
 				spiritweb.catapultCharge = data.getInt("catapultCharge");
+			} else {
+				spiritweb.catapultCharge = 0;
 			}
 			if (data.getBoolean("catapultRelease")) {
 				spiritweb.catapultReleaseRequested = true;
+			} else {
+				spiritweb.catapultReleaseRequested = false;
 			}
 			if (data.getBoolean("slingshot")) {
 				spiritweb.slingshotRequested = true;

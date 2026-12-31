@@ -635,14 +635,12 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		wasRopePullHeldClient = ropePullHeld;
 		wasRopePushHeldClient = ropePushHeld;
 
-		// charged catapult: hold Ctrl+Pull to charge (no actionbar; HUD bar shows charge), release Pull to launch
+		// charged catapult: hold Ctrl+Pull to charge; release Ctrl = pause charge (hold), release Pull = launch
 		boolean catapultInputDown = catapultCharging;
-		if (ironCatapultChargeTicks > 0 && ctrlDown && !keyDown) {
-			// Ctrl held but pull released without charging input -> cancel
-		}
-		if (catapultInputDown)
+		boolean catapultPausedHold = !isPush && ironCatapultChargeTicks > 0 && keyDown && !ctrlDown;
+		if (catapultInputDown || catapultPausedHold)
 		{
-			ironCatapultChargeTicks++;
+			if (catapultInputDown) ironCatapultChargeTicks++;
 			// select anchors closest to look direction and show actual launch direction preview
 			Vec3 intendedLook = player.getLookAngle().normalize();
 			Vec3 actualDir = intendedLook;
@@ -695,6 +693,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 		else if (ironCatapultChargeTicks > 0)
 		{
+			// Pull released -> launch
 			ironCatapultReleaseTicks = ironCatapultChargeTicks;
 			ironCatapultChargeTicks = 0;
 			// turn off tethers to avoid conflict
