@@ -29,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -134,6 +135,23 @@ public class AllomancyEntityEventHandler
 			double extra = blocks >= 3 ? 0.38D : 0.20D;
 			Vec3 motion = player.getDeltaMovement();
 			player.setDeltaMovement(motion.x, motion.y + extra, motion.z);
+		});
+	}
+
+	@SubscribeEvent
+	public static void onLivingFallEvent(LivingFallEvent event)
+	{
+		if (!(event.getEntity() instanceof Player player)) return;
+		SpiritwebCapability.get(player).ifPresent(data -> {
+			int blocks = AllomancyPewter.getJumpBoostBlocks(data);
+			if (blocks <= 0) return;
+			// Pewter jump should not self-damage on landing (2-block burn, 3-block flare).
+			float safeExtra = blocks >= 3 ? 3.0F : 2.0F;
+			event.setDistance(Math.max(0.0F, event.getDistance() - safeExtra));
+			if (event.getDistance() <= 0.0F) {
+				event.setDamageMultiplier(0.0F);
+				event.setCanceled(true);
+			}
 		});
 	}
 

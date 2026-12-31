@@ -58,10 +58,6 @@ public class ClientForgeEvents
 		}
 
 		boolean down = Keybindings.MANIFESTATION_STATE_CYCLE.isDown();
-		if (!down) {
-			long window = mc.getWindow().getWindow();
-			down = org.lwjgl.glfw.GLFW.glfwGetMouseButton(window, org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_3) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
-		}
 
 		if (down) {
 			if (stateCyclePressTicks < 0) stateCyclePressTicks = 0;
