@@ -336,7 +336,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 				&& IronSteelLinesThread.getInstance() != null
 				&& IronSteelLinesThread.getInstance().getClosestMetalObject() != null;
 		// Iron: Ctrl+Pull keybind = charged catapult (hold to charge).
-		boolean catapultCharging = !isPush && ctrlDown && keyDown;
+		boolean catapultCharging = false; // TODO: catapult disabled for now (next pass)
 		// Drift removed for now (will revisit).
 		boolean brace = altDown && (keyDown || (isPush ? mc.options.keyUse.isDown() : mc.options.keyAttack.isDown()));
 		boolean lock = otherBurning && mc.options.keyAttack.isDown() && mc.options.keyUse.isDown();
