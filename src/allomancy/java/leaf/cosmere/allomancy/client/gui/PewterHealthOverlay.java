@@ -28,60 +28,76 @@ public class PewterHealthOverlay implements IGuiOverlay {
 		int[] buf = asm.getPewterBuffer();
 		boolean any = false;
 		int max = 2;
-		for (int v : buf) { if (v > 0) any = true; if (v > 2) max = 4; }
+		for (int v : buf) {
+			if (v > 0) any = true;
+			if (v > 2) max = 4;
+		}
 		if (!any) return;
 
 		int left = screenWidth / 2 - 91;
-		int top = screenHeight - gui.leftHeight;
+		// PLAYER_HEALTH renders at (screenHeight - leftHeightBeforeHealth) then adds +10 to leftHeight.
+		// This overlay is registered above PLAYER_HEALTH, so it runs after health has incremented leftHeight.
+		int top = screenHeight - gui.leftHeight + 10;
 
 		for (int i = 0; i < 10; i++) {
+			int stages = buf[i];
+			if (stages <= 0) continue; // broken: reveal vanilla heart
 			int x = left + i * 8;
 			int y = top;
-			int stages = buf[i];
-			if (stages <= 0) continue;
-			drawHeart(guiGraphics, x, y);
-			int damage = max - stages; // 0 means full
+			drawPewterHeart(guiGraphics, x, y);
+			int damage = max - stages; // 0 = full/no crack
 			drawCracks(guiGraphics, x, y, damage, max);
 		}
 	}
 
-	private void drawHeart(GuiGraphics g, int x, int y) {
-		// Pewter-colored vanilla-heart-like shape (9x9)
-		int base = 0xFFB7B0A8;
-		int light = 0xFFD8D2CB;
-		int dark = 0xFF7A726A;
-		int outline = 0xFF3E3A36;
+	private void drawPewterHeart(GuiGraphics g, int x, int y) {
+		// Vanilla heart shape (9x9) with pewter-block-like palette
+		int outline = 0xFF2A2A2A;
+		int dark = 0xFF6E6E6E;
+		int base = 0xFF9A9A9A;
+		int light = 0xFFCFCFCF;
+		int shine = 0xFFE7E7E7;
 
-		// outline
-		p(g,x+1,y+0,outline); p(g,x+2,y+0,outline); p(g,x+5,y+0,outline); p(g,x+6,y+0,outline);
-		p(g,x+0,y+1,outline); p(g,x+3,y+1,outline); p(g,x+4,y+1,outline); p(g,x+7,y+1,outline);
-		p(g,x+0,y+2,outline); p(g,x+7,y+2,outline);
-		p(g,x+0,y+3,outline); p(g,x+7,y+3,outline);
-		p(g,x+1,y+4,outline); p(g,x+6,y+4,outline);
-		p(g,x+2,y+5,outline); p(g,x+5,y+5,outline);
-		p(g,x+3,y+6,outline); p(g,x+4,y+6,outline);
-		// fill
-		p(g,x+1,y+1,light); p(g,x+2,y+1,base);
-		p(g,x+5,y+1,base); p(g,x+6,y+1,base);
-		for (int xx=1; xx<=6; xx++) p(g,x+xx,y+2,base);
-		p(g,x+1,y+2,light); p(g,x+2,y+2,light);
-		for (int xx=1; xx<=6; xx++) p(g,x+xx,y+3,base);
-		p(g,x+1,y+3,light); p(g,x+6,y+3,dark);
-		for (int xx=2; xx<=5; xx++) p(g,x+xx,y+4,base);
-		p(g,x+5,y+4,dark);
-		p(g,x+3,y+5,base); p(g,x+4,y+5,dark);
+		// Row 0 (top)
+		p(g,x+1,y,outline); p(g,x+2,y,outline); p(g,x+5,y,outline); p(g,x+6,y,outline);
+		// Row 1
+		p(g,x+0,y+1,outline); p(g,x+1,y+1,light); p(g,x+2,y+1,base); p(g,x+3,y+1,outline);
+		p(g,x+4,y+1,outline); p(g,x+5,y+1,base); p(g,x+6,y+1,dark); p(g,x+7,y+1,outline);
+		// Row 2
+		p(g,x+0,y+2,outline); p(g,x+1,y+2,shine); p(g,x+2,y+2,light); p(g,x+3,y+2,base); p(g,x+4,y+2,base); p(g,x+5,y+2,base); p(g,x+6,y+2,dark); p(g,x+7,y+2,outline);
+		// Row 3
+		p(g,x+0,y+3,outline); p(g,x+1,y+3,light); p(g,x+2,y+3,base); p(g,x+3,y+3,base); p(g,x+4,y+3,base); p(g,x+5,y+3,base); p(g,x+6,y+3,dark); p(g,x+7,y+3,outline);
+		// Row 4
+		p(g,x+0,y+4,outline); p(g,x+1,y+4,base); p(g,x+2,y+4,base); p(g,x+3,y+4,base); p(g,x+4,y+4,base); p(g,x+5,y+4,base); p(g,x+6,y+4,dark); p(g,x+7,y+4,outline);
+		// Row 5
+		p(g,x+1,y+5,outline); p(g,x+2,y+5,base); p(g,x+3,y+5,base); p(g,x+4,y+5,base); p(g,x+5,y+5,dark); p(g,x+6,y+5,outline);
+		// Row 6
+		p(g,x+2,y+6,outline); p(g,x+3,y+6,base); p(g,x+4,y+6,dark); p(g,x+5,y+6,outline);
+		// Row 7
+		p(g,x+3,y+7,outline); p(g,x+4,y+7,outline);
 	}
 
 	private void drawCracks(GuiGraphics g, int x, int y, int damage, int max) {
-		if (damage <= 0) return; // full, no crack
-		int crack = 0xFF2E2A27;
-		// scale cracks by damage/max
-		if (damage >= 1) { p(g,x+4,y+2,crack); p(g,x+3,y+3,crack); }
-		if ((max == 2 && damage >= 2) || (max == 4 && damage >= 2)) { p(g,x+2,y+3,crack); p(g,x+4,y+4,crack); }
-		if (max == 4 && damage >= 3) { p(g,x+5,y+3,crack); p(g,x+3,y+4,crack); }
-		if (max == 4 && damage >= 4) { p(g,x+2,y+2,crack); p(g,x+4,y+5,crack); }
-		// burning: 2 hits => fully broken on 2nd (so never shown as damage>=2 while alive), but just in case
-		if (max == 2 && damage >= 1) { p(g,x+5,y+2,crack); }
+		if (damage <= 0) return;
+		int crack = 0xFF1E1E1E;
+		int crack2 = 0xFF3A3A3A;
+
+		// Progressive crack stages. Burning max=2 => 1 stage before break.
+		// Flaring max=4 => 3 stages before break.
+		if (max <= 2) {
+			// 1 hit: small crack
+			p(g,x+4,y+2,crack); p(g,x+3,y+3,crack); p(g,x+4,y+4,crack2);
+		} else {
+			if (damage >= 1) { // first crack
+				p(g,x+4,y+2,crack); p(g,x+3,y+3,crack);
+			}
+			if (damage >= 2) { // second crack
+				p(g,x+2,y+4,crack); p(g,x+4,y+4,crack); p(g,x+3,y+5,crack2);
+			}
+			if (damage >= 3) { // heavy crack (next breaks)
+				p(g,x+2,y+2,crack2); p(g,x+5,y+3,crack); p(g,x+5,y+5,crack2);
+			}
+		}
 	}
 
 	private void p(GuiGraphics g, int x, int y, int color) {
