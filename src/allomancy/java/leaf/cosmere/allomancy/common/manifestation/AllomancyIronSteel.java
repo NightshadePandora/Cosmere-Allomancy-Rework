@@ -658,7 +658,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					if (dist < 1.0E-6 || dist > maxRange) continue;
 					moveDir = moveDir.scale(1.0 / dist);
 					double dot = moveDir.dot(intendedLook);
-					if (dot < -0.2D) continue;
 					scored.add(new ScoredAnchor(pos, null, dot, moveDir));
 				}
 				AABB box = player.getBoundingBox().inflate(maxRange);
@@ -670,7 +669,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 					if (dist < 1.0E-6 || dist > maxRange) continue;
 					moveDir = moveDir.scale(1.0 / dist);
 					double dot = moveDir.dot(intendedLook);
-					if (dot < -0.2D) continue;
 					scored.add(new ScoredAnchor(null, ent.getId(), dot, moveDir));
 				}
 				scored.sort((a, b) -> Double.compare(b.score, a.score));
