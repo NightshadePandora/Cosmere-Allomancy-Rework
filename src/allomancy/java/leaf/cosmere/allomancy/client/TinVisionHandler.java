@@ -42,7 +42,8 @@ public class TinVisionHandler {
 			float local = mc.level.getMaxLocalRawBrightness(mc.player.blockPosition()) / 15.0F;
 			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
 			// Proportional to light level (brighter = more boost), flaring increases further
-			double target = (0.10D + (lightLevel * 1.60D)) * (tin.flaring ? 1.5D : 1.0D);
+			double ramp = Math.pow(lightLevel, 0.35D);
+			double target = (0.02D + (ramp * 4.0D)) * (tin.flaring ? 1.8D : 1.0D);
 			currentBoost = Mth.lerp(0.12D, currentBoost, target);
 			applyGammaThrottled(mc, originalGamma + currentBoost);
 		} else {
@@ -99,7 +100,7 @@ public class TinVisionHandler {
 
 	private static void applyGammaThrottled(Minecraft mc, double value) {
 		try {
-			double clamped = Mth.clamp(value, 0.0D, 3.0D);
+			double clamped = Mth.clamp(value, 0.0D, 6.0D);
 			if (!Double.isNaN(lastAppliedGamma) && Math.abs(lastAppliedGamma - clamped) < 0.03D) return;
 			mc.options.gamma().set(clamped);
 			lastAppliedGamma = clamped;
