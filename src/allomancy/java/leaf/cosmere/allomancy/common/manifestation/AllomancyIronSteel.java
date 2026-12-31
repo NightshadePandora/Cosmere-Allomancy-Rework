@@ -949,7 +949,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// WASD pump/steer while swinging (rope only)
 			airControl = intended.normalize().scale(0.06D * (0.8D + strengthFactor * 0.8D));
 		}
-		if (stretch > 0.05D) {
+		if (stretch > -0.02D) {
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
 			// preserve tangential fully; remove radial oscillation
