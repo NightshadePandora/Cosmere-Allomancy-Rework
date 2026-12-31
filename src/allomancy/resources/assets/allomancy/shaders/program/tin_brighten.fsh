@@ -1,4 +1,4 @@
-﻿#version 150
+#version 150
 
 uniform sampler2D DiffuseSampler;
 uniform float Strength;
@@ -21,5 +21,5 @@ void main() {
     vec3 rgb = c.rgb + (c.rgb * lift) + vec3(bloom);
     // slight contrast push so dark areas don't wash out as much
     rgb = mix(rgb, rgb * rgb, 0.06 * Strength);
-    fragColor = vec4(clamp(rgb, 0.0, 8.0), c.a);
+    fragColor = vec4(max(rgb, 0.0), c.a);
 }
