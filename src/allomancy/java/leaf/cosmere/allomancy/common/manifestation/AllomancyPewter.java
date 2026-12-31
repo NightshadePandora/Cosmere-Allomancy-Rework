@@ -69,7 +69,7 @@ public class AllomancyPewter extends AllomancyManifestation
 	 */
 	private static void normalizePewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring, boolean refillIfEmpty) {
 		if (asm == null) return;
-		int max = asm.getPewterBufferMax(flaring);
+		int max = asm.getPewterBufferMax(flaring); // always 4
 		int[] buf = asm.getPewterBuffer();
 		boolean any = false;
 		for (int v : buf) { if (v > 0) { any = true; break; } }
@@ -82,10 +82,6 @@ public class AllomancyPewter extends AllomancyManifestation
 		for (int i = 0; i < buf.length; i++) {
 			int v = buf[i];
 			if (v <= 0) continue;
-			if (flaring && v <= 2) {
-				// Scale burning->flaring to avoid false "all cracked" visuals (2/2 -> 4/4, 1/2 -> 2/4).
-				v = v * 2;
-			}
 			if (v > max) v = max;
 			buf[i] = v;
 		}
@@ -209,10 +205,11 @@ public class AllomancyPewter extends AllomancyManifestation
 
 		int[] buf = asm.getPewterBuffer();
 		int cracked = 0;
+		int hitDamage = flaring ? 1 : 2; // burning = 2 damage per hit, flaring = 1
 		// Damage breaks from right to left (like vanilla health).
 		for (int i = buf.length - 1; i >= 0 && cracked < heartsAffected; i--) {
 			if (buf[i] > 0) {
-				buf[i] -= 1;
+				buf[i] = Math.max(0, buf[i] - hitDamage);
 				cracked++;
 			}
 		}

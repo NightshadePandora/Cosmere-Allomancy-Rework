@@ -27,12 +27,11 @@ public class PewterHealthOverlay implements IGuiOverlay {
 		if (asm == null) return;
 		int[] buf = asm.getPewterBuffer();
 		boolean any = false;
-		int max = 2;
 		for (int v : buf) {
-			if (v > 0) any = true;
-			if (v > 2) max = 4;
+			if (v > 0) { any = true; break; }
 		}
 		if (!any) return;
+		final int max = 4; // 4 health stages always; burning deals 2 per hit, flaring 1, regen heals 1
 
 		int left = screenWidth / 2 - 91;
 		// PLAYER_HEALTH renders at (screenHeight - leftHeightBeforeHealth) then adds +10 to leftHeight.

@@ -403,13 +403,13 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 
 	public int getPewterBufferMax(boolean flaring)
 	{
-		return flaring ? 4 : 2;
+		// 4 stages always (burning takes 2 damage per hit, flaring takes 1)
+		return 4;
 	}
 
 	public void fillPewterBuffer(boolean flaring)
 	{
-		int max = getPewterBufferMax(flaring);
-		Arrays.fill(pewterBuffer, max);
+		Arrays.fill(pewterBuffer, 4);
 	}
 
 	public void clearPewterBuffer()
