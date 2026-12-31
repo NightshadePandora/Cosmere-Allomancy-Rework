@@ -592,8 +592,9 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!ropePushHeld) { ropePushLatchedBlock = null; ropePushLatchedEntity = -1; }
 		boolean ropePullFresh = ropePullHeld && !wasRopePullHeldClient;
 		boolean ropePushFresh = ropePushHeld && !wasRopePushHeldClient;
-		
-		if ((ropePullFresh || ropePushFresh))
+		boolean ropePullNeedsAnchor = ropePullHeld && ropePullLatchedBlock == null && ropePullLatchedEntity == -1;
+		boolean ropePushNeedsAnchor = ropePushHeld && ropePushLatchedBlock == null && ropePushLatchedEntity == -1;
+		if ((ropePullFresh || ropePushFresh || ropePullNeedsAnchor || ropePushNeedsAnchor))
 		{
 			Vec3 closestMetalObjectVec3 = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
 			Vec3 playerCenter = player.position().add(0, player.getBbHeight() * 0.5D, 0);
