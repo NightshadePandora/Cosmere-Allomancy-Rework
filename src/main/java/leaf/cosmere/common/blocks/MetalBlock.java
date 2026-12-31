@@ -15,7 +15,9 @@ public class MetalBlock extends BaseBlock implements IHasMetalType
 
 	public MetalBlock(Metals.MetalType metalType)
 	{
-		super(PropTypes.Blocks.METAL.get(), SoundType.METAL, 3F, 3F);
+		super(PropTypes.Blocks.METAL.get(), SoundType.METAL,
+				metalType == Metals.MetalType.PEWTER ? 25F : 3F,
+				metalType == Metals.MetalType.PEWTER ? 6F : 3F);
 		this.metalType = metalType;
 	}
 

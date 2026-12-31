@@ -11,23 +11,77 @@ import leaf.cosmere.common.registration.impl.ItemRegistryObject;
 import leaf.cosmere.common.registry.BlocksRegistry;
 import leaf.cosmere.common.registry.ItemsRegistry;
 import leaf.cosmere.common.registry.VillagerProfessionRegistry;
+import leaf.cosmere.api.Metals;
+import leaf.cosmere.common.blocks.MetalBlock;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.BasicItemListing;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.village.VillagerTradesEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 import java.util.List;
 
 @Mod.EventBusSubscriber(modid = Cosmere.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class CommonEvents
 {
+	private static final Map<Long, Float> PEWTER_EXPLOSION_DAMAGE = new HashMap<>();
+
+	@SubscribeEvent
+	public static void onExplosionDetonate(ExplosionEvent.Detonate event)
+	{
+		if (event.getLevel().isClientSide()) return;
+		if (!(event.getLevel() instanceof ServerLevel level)) return;
+		float power = 4.0F; // default TNT-like
+		try {
+			java.lang.reflect.Field f = event.getExplosion().getClass().getDeclaredField("radius");
+			f.setAccessible(true);
+			power = f.getFloat(event.getExplosion());
+		} catch (Throwable ignored) {
+			try {
+				java.lang.reflect.Field f = event.getExplosion().getClass().getDeclaredField("f_46017_");
+				f.setAccessible(true);
+				power = f.getFloat(event.getExplosion());
+			} catch (Throwable ignored2) {}
+		}
+		Iterator<BlockPos> it = event.getAffectedBlocks().iterator();
+		while (it.hasNext()) {
+			BlockPos pos = it.next();
+			BlockState state = level.getBlockState(pos);
+			if (!(state.getBlock() instanceof MetalBlock metalBlock)) continue;
+			if (metalBlock.getMetalType() != Metals.MetalType.PEWTER) continue;
+
+			// Scale: point-blank TNT (4.0) should take 3 hits => threshold 12.0
+			float add = Math.max(1.0F, power);
+			long key = pos.asLong();
+			float newVal = PEWTER_EXPLOSION_DAMAGE.getOrDefault(key, 0.0F) + add;
+			if (newVal >= 12.0F) {
+				PEWTER_EXPLOSION_DAMAGE.remove(key);
+				// allow break (keep in affected blocks)
+				// also clear destroy progress
+				level.destroyBlockProgress(-12345 - (pos.hashCode() & 0x7FFF), pos, -1);
+			} else {
+				PEWTER_EXPLOSION_DAMAGE.put(key, newVal);
+				it.remove(); // prevent break
+				// show vanilla crack overlay as persistent-ish progress
+				int stage = Math.min(9, (int) ((newVal / 12.0F) * 10.0F));
+				level.destroyBlockProgress(-12345 - (pos.hashCode() & 0x7FFF), pos, stage);
+			}
+		}
+	}
 	@SubscribeEvent
 	public static void registerCommands(RegisterCommandsEvent event)
 	{
