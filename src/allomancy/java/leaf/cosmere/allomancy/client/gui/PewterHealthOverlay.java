@@ -50,12 +50,12 @@ public class PewterHealthOverlay implements IGuiOverlay {
 	}
 
 	private void drawPewterHeart(GuiGraphics g, int x, int y) {
-		// Vanilla heart shape (9x9) with pewter-block-like palette
-		int outline = 0xFF2A2A2A;
-		int dark = 0xFF6E6E6E;
-		int base = 0xFF9A9A9A;
-		int light = 0xFFCFCFCF;
-		int shine = 0xFFE7E7E7;
+		// Vanilla heart shape (9x9) with pewter-like palette
+		int outline = 0xFF2B2A28;
+		int dark = 0xFF6A6865;
+		int base = 0xFF8D8A86;
+		int light = 0xFFB8B4AE;
+		int shine = 0xFFD6D2CB;
 
 		// Row 0 (top)
 		p(g,x+1,y,outline); p(g,x+2,y,outline); p(g,x+5,y,outline); p(g,x+6,y,outline);
