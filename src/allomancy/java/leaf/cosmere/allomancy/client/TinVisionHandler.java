@@ -42,13 +42,13 @@ public class TinVisionHandler {
 			float local = mc.level.getMaxLocalRawBrightness(mc.player.blockPosition()) / 15.0F;
 			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
 			// Proportional to light level (brighter = more boost), flaring increases further
-			double target = (0.15D + (lightLevel * 0.85D)) * (tin.flaring ? 1.35D : 1.0D);
-			currentBoost = Mth.lerp(0.15D, currentBoost, target);
-			applyGamma(mc, originalGamma + currentBoost);
+			double target = (0.10D + (lightLevel * 1.60D)) * (tin.flaring ? 1.5D : 1.0D);
+			currentBoost = Mth.lerp(0.12D, currentBoost, target);
+			applyGammaThrottled(mc, originalGamma + currentBoost);
 		} else {
 			if (active) {
 				currentBoost = Mth.lerp(0.20D, currentBoost, 0.0D);
-				applyGamma(mc, originalGamma + currentBoost);
+				applyGammaThrottled(mc, originalGamma + currentBoost);
 				if (Math.abs(currentBoost) < 0.01D) {
 					forceRestore(mc);
 				}
@@ -95,10 +95,14 @@ public class TinVisionHandler {
 
 	private record TinState(boolean active, boolean flaring) {}
 
-	private static void applyGamma(Minecraft mc, double value) {
+	private static double lastAppliedGamma = Double.NaN;
+
+	private static void applyGammaThrottled(Minecraft mc, double value) {
 		try {
-			double clamped = Mth.clamp(value, 0.0D, 2.0D);
+			double clamped = Mth.clamp(value, 0.0D, 3.0D);
+			if (!Double.isNaN(lastAppliedGamma) && Math.abs(lastAppliedGamma - clamped) < 0.03D) return;
 			mc.options.gamma().set(clamped);
+			lastAppliedGamma = clamped;
 		} catch (Throwable ignored) {}
 	}
 
@@ -106,10 +110,12 @@ public class TinVisionHandler {
 		try {
 			if (active && mc != null && mc.options != null && originalGamma >= 0.0D) {
 				mc.options.gamma().set(Mth.clamp(originalGamma, 0.0D, 1.5D));
+				lastAppliedGamma = Double.NaN;
 			}
 		} catch (Throwable ignored) {}
 		active = false;
 		currentBoost = 0.0D;
 		originalGamma = -1.0D;
+		lastAppliedGamma = Double.NaN;
 	}
 }
