@@ -32,14 +32,18 @@ public class TinVisionHandler {
 			return;
 		}
 
-		boolean tinActive = isTinActive(mc);
-		if (tinActive) {
+		TinState tin = getTinState(mc);
+		if (tin.active) {
 			if (!active) {
 				originalGamma = mc.options.gamma().get();
 				active = true;
 			}
-			// target boost: enough to lift darkness, but conservative
-			currentBoost = Mth.lerp(0.15D, currentBoost, 0.65D);
+			float brightness = mc.level.getSkyDarken(1.0F);
+			float local = mc.level.getMaxLocalRawBrightness(mc.player.blockPosition()) / 15.0F;
+			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
+			// Proportional to light level (brighter = more boost), flaring increases further
+			double target = (0.15D + (lightLevel * 0.85D)) * (tin.flaring ? 1.35D : 1.0D);
+			currentBoost = Mth.lerp(0.15D, currentBoost, target);
 			applyGamma(mc, originalGamma + currentBoost);
 		} else {
 			if (active) {
@@ -74,22 +78,26 @@ public class TinVisionHandler {
 		forceRestore(Minecraft.getInstance());
 	}
 
-	private static boolean isTinActive(Minecraft mc) {
+	private static TinState getTinState(Minecraft mc) {
 		try {
 			var opt = SpiritwebCapability.get(mc.player);
-			if (opt == null || !opt.isPresent()) return false;
+			if (opt == null || !opt.isPresent()) return new TinState(false, false);
 			var data = opt.resolve().orElse(null);
-			if (data == null) return false;
+			if (data == null) return new TinState(false, false);
 			var tin = AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.TIN).get();
-			return tin != null && tin.isActive(data);
+			boolean active = tin != null && tin.isActive(data);
+			boolean flaring = active && tin.getMode(data) > 1;
+			return new TinState(active, flaring);
 		} catch (Throwable ignored) {
-			return false;
+			return new TinState(false, false);
 		}
 	}
 
+	private record TinState(boolean active, boolean flaring) {}
+
 	private static void applyGamma(Minecraft mc, double value) {
 		try {
-			double clamped = Mth.clamp(value, 0.0D, 1.5D);
+			double clamped = Mth.clamp(value, 0.0D, 2.0D);
 			mc.options.gamma().set(clamped);
 		} catch (Throwable ignored) {}
 	}
