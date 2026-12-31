@@ -943,21 +943,26 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
 		if (stretch > 0.0D) {
-			double base = (isPush ? 0.10D : 0.18D) * strengthFactor * burn * allomancy;
-			base *= getSteelMovementWeightFactor(player);
-			base *= Mth.clamp(0.20D + stretch * 0.18D, 0.20D, 2.8D);
-
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
-			// cancel outward radial escape when taut; keep tangential swing fully
-			double newRadial = radialSpeed;
-			if (radialSpeed < 0) newRadial = radialSpeed * 0.15D;
-			Vec3 next = tangential.add(dir.scale(newRadial)).add(dir.scale(base));
+			// remove outward radial component only; no spring pull (prevents bounce/jello)
+			double newRadial = radialSpeed < 0 ? 0.0D : radialSpeed;
+			Vec3 next = tangential.add(dir.scale(newRadial));
+			// gentle reel-in when requested
+			if (data.ropeReelDir > 0) {
+				double reelInSpeed = 0.22D * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
+				next = next.add(dir.scale(reelInSpeed));
+			}
 			player.setDeltaMovement(next);
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		} else {
-			// slack: no damping, full momentum
+			// slack: full momentum; reel-in can still pull rope taut
+			if (data.ropeReelDir > 0) {
+				double reelInSpeed2 = 0.18D * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
+				player.setDeltaMovement(vel.add(dir.scale(reelInSpeed2)));
+				player.hurtMarked = true;
+			}
 			player.fallDistance = 0.0F;
 		}
 	}
