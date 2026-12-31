@@ -45,15 +45,17 @@ public class AllomancyPewter extends AllomancyManifestation
 		int resistAmp = flaring ? 1 : 0; // Resistance I / II
 		livingEntity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 20, resistAmp, false, false, true));
 
-		// Ensure buffer exists while active
+		// Ensure buffer exists while active (handles activation/flares without fake cracks)
 		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
-		ensurePewterBuffer(asm, flaring);
+		normalizePewterBuffer(asm, flaring, false);
 
 		// Slow regen while burning; flaring ~2x faster
-		if (data instanceof SpiritwebCapability) {
+		if (data instanceof SpiritwebCapability cap) {
 			int interval = flaring ? 40 : 80;
 			if (getActiveTick(data) % interval == 0) {
-				regenPewterBuffer(asm, flaring);
+				if (regenPewterBuffer(asm, flaring)) {
+					cap.syncToClients(null);
+				}
 			}
 		}
 
@@ -63,37 +65,52 @@ public class AllomancyPewter extends AllomancyManifestation
 		}
 	}
 
-	private static void ensurePewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring) {
-		if (asm == null) return;
-		if (!asm.hasPewterBuffer()) {
-			asm.fillPewterBuffer(flaring);
-		} else {
-			// Cap to current max (flaring gives higher cap; burning keeps existing up to 2)
-			int max = asm.getPewterBufferMax(flaring);
-			int[] buf = asm.getPewterBuffer();
-			for (int i = 0; i < buf.length; i++) {
-				if (buf[i] > max) buf[i] = max;
-			}
-		}
-	}
-
-	private static void regenPewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring) {
+	/**
+	 * @param refillIfEmpty when true (activation), fill an empty buffer. When false, allow slow regen to recover it.
+	 */
+	private static void normalizePewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring, boolean refillIfEmpty) {
 		if (asm == null) return;
 		int max = asm.getPewterBufferMax(flaring);
 		int[] buf = asm.getPewterBuffer();
-		// Regen one stage on the most-damaged heart first
-		int best = -1;
-		for (int i = 0; i < buf.length; i++) {
-			if (buf[i] > 0 && buf[i] < max) { best = i; break; }
+		boolean any = false;
+		for (int v : buf) { if (v > 0) { any = true; break; } }
+		if (!any) {
+			if (refillIfEmpty) {
+				asm.fillPewterBuffer(flaring);
+			}
+			return;
 		}
-		if (best == -1) {
-			for (int i = 0; i < buf.length; i++) {
-				if (buf[i] == 0) { best = i; break; }
+		for (int i = 0; i < buf.length; i++) {
+			int v = buf[i];
+			if (v <= 0) continue;
+			if (flaring && v <= 2) {
+				// Scale burning->flaring to avoid false "all cracked" visuals (2/2 -> 4/4, 1/2 -> 2/4).
+				v = v * 2;
+			}
+			if (v > max) v = max;
+			buf[i] = v;
+		}
+	}
+
+	private static boolean regenPewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring) {
+		if (asm == null) return false;
+		int max = asm.getPewterBufferMax(flaring);
+		int[] buf = asm.getPewterBuffer();
+
+		// Regen left-to-right (opposite of damage). Prefer partially-damaged hearts, then broken hearts.
+		for (int i = 0; i < buf.length; i++) {
+			if (buf[i] > 0 && buf[i] < max) {
+				buf[i] = Math.min(max, buf[i] + 1);
+				return true;
 			}
 		}
-		if (best != -1) {
-			buf[best] = Math.min(max, buf[best] + 1);
+		for (int i = 0; i < buf.length; i++) {
+			if (buf[i] == 0) {
+				buf[i] = 1;
+				return true;
+			}
 		}
+		return false;
 	}
 
 	private static void applyMovementModifiers(LivingEntity entity, boolean flaring) {
@@ -141,13 +158,20 @@ public class AllomancyPewter extends AllomancyManifestation
 	public void onModeChange(ISpiritweb data, int lastMode)
 	{
 		super.onModeChange(data, lastMode);
-		if (isActive(data)) return;
+		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
+
+		if (isActive(data)) {
+			boolean flaring = isFlaring(data);
+			// Fresh activation: fill buffer. Burn<->flare switch: scale/cap (no fake cracks).
+			boolean wasActive = lastMode != 0;
+			normalizePewterBuffer(asm, flaring, !wasActive);
+			return;
+		}
 
 		LivingEntity living = data.getLiving();
 		data.removeEffect(EffectsHelper.getEffectUUID(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), living));
 		living.removeEffect(MobEffects.DAMAGE_RESISTANCE);
 		removeMovementModifiers(living);
-		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
 		if (asm != null) asm.clearPewterBuffer();
 	}
 
@@ -172,7 +196,7 @@ public class AllomancyPewter extends AllomancyManifestation
 		if (asm == null) return;
 
 		boolean flaring = pewter.isFlaring(data);
-		ensurePewterBuffer(asm, flaring);
+		normalizePewterBuffer(asm, flaring, false);
 
 		float damage = event.getAmount();
 		// Determine how many hearts affected by the (post-resistance) damage
@@ -182,7 +206,8 @@ public class AllomancyPewter extends AllomancyManifestation
 
 		int[] buf = asm.getPewterBuffer();
 		int cracked = 0;
-		for (int i = 0; i < buf.length && cracked < heartsAffected; i++) {
+		// Damage breaks from right to left (like vanilla health).
+		for (int i = buf.length - 1; i >= 0 && cracked < heartsAffected; i--) {
 			if (buf[i] > 0) {
 				buf[i] -= 1;
 				cracked++;
