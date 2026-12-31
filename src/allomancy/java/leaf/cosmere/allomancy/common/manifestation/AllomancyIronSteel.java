@@ -939,24 +939,22 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		ropeLen = Mth.clamp(ropeLen, 1.5D, Math.max(2.0D, maxRange));
 		ROPE_LENGTH.put(id, ropeLen);
 
-		// Pendulum rope constraint (like old lock): keep tangential swing, constrain radial motion when taut
+		// Pendulum rope constraint (old lock-style): keep tangential swing, cancel radial, small inward correction
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
 		if (stretch > 0.0D) {
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
-			// lock outward radial escape; preserve tangential momentum
-			double constrainedRadial = Math.max(0.0D, radialSpeed);
-			// small inward correction if overstretched (no spring)
-			double correction = Mth.clamp(stretch * 0.08D, 0.0D, 0.35D);
-			Vec3 next = tangential.add(dir.scale(constrainedRadial + correction));
+			// preserve tangential fully; remove radial oscillation
+			double correction = Mth.clamp(stretch * 0.06D, 0.0D, 0.20D);
+			Vec3 next = tangential.add(dir.scale(correction));
 			// reel controls
 			if (data.ropeReelDir > 0) {
 				double reelInSpeed = 0.22D * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
 				next = next.add(dir.scale(reelInSpeed));
 			} else if (data.ropeReelDir < 0) {
-				// letting rope out: no inward correction
-				next = tangential.add(dir.scale(constrainedRadial));
+				// letting rope out: keep swing, no inward correction
+				next = tangential;
 			}
 			player.setDeltaMovement(next);
 			player.hurtMarked = true;
@@ -1476,7 +1474,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		double adjustedWeight = 1d + Math.min(AllomancyConfigs.SERVER.MAX_PUSH_PULL_WEIGHT.get(), (weight - 1) * AllomancyConfigs.SERVER.PUSH_PULL_WEIGHT.get());
 		double base = (isPush ? 1.35D : 1.70D) * forceMultiplier * support;
-		if (ironStabilize) base = 2.0D * forceMultiplier * support; // strong pull, speed capped separately
+		if (ironStabilize) base = 2.6D * forceMultiplier * support; // strong pull, speed capped separately
 		Vec3 next;
 		if (ironClimbSwing) {
 			// Stable spider-climb: additive pull in intended direction, multi-anchor support for stability.
