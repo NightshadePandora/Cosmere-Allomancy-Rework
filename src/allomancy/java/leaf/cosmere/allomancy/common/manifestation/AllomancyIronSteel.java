@@ -384,28 +384,16 @@ public class AllomancyIronSteel extends AllomancyManifestation
 
 		// Pushes/Pulls on Nearby Metals (normal keybind behavior preserved)
 		Vec3 intendedDir = ((!isPush && ironClimb) || (isPush && steelFlight)) ? computeClientIntendedDirection(player) : Vec3.ZERO;
-		boolean ropePullMovementBlockEarly = !isPush && mc.options.keyAttack.isDown() && !ctrlDown && ironClimb;
-		if (ropePullMovementBlockEarly) {
-			Vec3 target = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
-			Vec3 center = player.position().add(0, player.getBbHeight() * 0.5D, 0);
-			if (target != null) {
-				Vec3 to = target.subtract(center);
-				if (to.lengthSqr() > 1.0E-6) intendedDir = to.normalize();
-			}
-			if (intendedDir.lengthSqr() < 1.0E-6) intendedDir = player.getLookAngle().normalize();
-		}
 
 
 		boolean steelFlightControl = isPush && steelFlight && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown;
 		boolean ropePullMovementBlock = !isPush && mc.options.keyAttack.isDown() && !ctrlDown;
-		// Rope-pull drives the same Iron Climb swing engine (front-pull anchor selection) instead of separate rope sim.
-		boolean ironRopeSwingControl = ropePullMovementBlock && ironClimb;
 		boolean ironClimbControl = ironClimb && !isPush && intendedDir.lengthSqr() > 1.0E-6 && !ctrlDown && !ropePullMovementBlock;
 		boolean ironTetherAnchorMode = ironClimb && !isPush && ironTetherLatchedClient && !ctrlDown && !ropePullMovementBlock;
-		if ((effectiveKeyDown && !suppressAssist && !ropePullMovementBlock) || steelFlightControl || ironClimbControl || ironTetherAnchorMode || ironRopeSwingControl)
+		if ((effectiveKeyDown && !suppressAssist && !ropePullMovementBlock) || steelFlightControl || ironClimbControl || ironTetherAnchorMode)
 		{
 			boolean didMovementSelection = false;
-			if ((ironClimbControl || steelFlightControl || ironTetherAnchorMode || ironRopeSwingControl) && IronSteelLinesThread.getInstance() != null) {
+			if ((ironClimbControl || steelFlightControl || ironTetherAnchorMode) && IronSteelLinesThread.getInstance() != null) {
 				ScanResult scanResult = IronSteelLinesThread.getInstance().requestScanResult();
 				try {
 					List<ScoredAnchor> scored = new ArrayList<>();
@@ -485,7 +473,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 							hasChanged = true;
 						}
 						didMovementSelection = true;
-					} else if ((steelFlightControl || ironClimbControl || ironRopeSwingControl) && (!blocks.isEmpty() || !entities.isEmpty())) {
+					} else if ((steelFlightControl || ironClimbControl) && (!blocks.isEmpty() || !entities.isEmpty())) {
 						// hysteresis: keep previous anchors briefly to avoid random full-stops/drops
 						long now = player.level().getGameTime();
 						if (now - lastFlightAnchorFoundTick <= 12) {
@@ -495,7 +483,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 							if (!entities.isEmpty()) { entities.clear(); hasChanged = true; }
 							didMovementSelection = true;
 						}
-					} else if (steelFlightControl || ironClimbControl || ironRopeSwingControl) {
+					} else if (steelFlightControl || ironClimbControl) {
 						// no supporting anchors and none cached
 						didMovementSelection = true;
 					}
@@ -736,16 +724,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			CompoundTag nbt = new CompoundTag();
 			if ((!isPush && ironClimb) || (isPush && steelFlight)) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
-				// Rope-pull uses pull-toward-anchor direction (front-anchor pull), not WASD
-				if (!isPush && ropePullHeld && ironClimb && !ctrlDown) {
-					Vec3 target = IronSteelLinesThread.getInstance() != null ? IronSteelLinesThread.getInstance().getClosestMetalObject() : null;
-					Vec3 center = player.position().add(0, player.getBbHeight() * 0.5D, 0);
-					if (target != null) {
-						Vec3 to = target.subtract(center);
-						if (to.lengthSqr() > 1.0E-6) intendedDirSend = to.normalize();
-					}
-					if (intendedDirSend.lengthSqr() < 1.0E-6) intendedDirSend = player.getLookAngle().normalize();
-				}
+
 
 				if (intendedDirSend.lengthSqr() > 1.0E-6) {
 					nbt.putDouble("intendedDirX", intendedDirSend.x);
@@ -918,11 +897,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (!isPush && data.ironTetherActive && data.getState(this) == 1) {
 			ROPE_LENGTH.remove(player.getUUID());
 			return; // tether mode owns stability; disable rope-pull to avoid interference
-		}
-		// Rope-pull uses Iron Climb swing engine (weighted anchors) for movement.
-		if (!isPush && data.getState(this) == 1 && (data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1)) {
-			ROPE_LENGTH.remove(player.getUUID());
-			return;
 		}
 
 		final BlockPos anchorBlock = isPush ? data.ropePushAnchorBlock : data.ropePullAnchorBlock;
@@ -1539,10 +1513,6 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
 			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
 			next = v.add(new Vec3(dx, dy, dz));
-			// Rope-pull reel (same swing engine): Space reels in, Sneak reels out
-			if (!tetherMode && (data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1) && data.ropeReelDir != 0) {
-				next = next.add(finalDir.scale(0.06D * data.ropeReelDir));
-			}
 			float cap = tetherMode ? (float)(0.08D + (0.18D * (1.0D - tighten))) : 1.2F;
 			next = VectorHelper.ClampMagnitude(next, cap).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
