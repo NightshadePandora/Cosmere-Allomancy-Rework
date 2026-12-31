@@ -1071,8 +1071,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// Iron Climb base (state 1): tether/swing feel, omni-directional, heavier than Steel Flight.
 			boolean ironClimbState = data.getState(this) == 1;
 			if (ironClimbState) {
-				double y = motion.y + 0.03D; // reduced gravity, but still has weight (tether feel)
-				if (y < -0.45D) y = motion.y * 0.90D; // soften hard falls without killing momentum
+				// Reduce falling only; no constant upward force (prevents hover/push-away when anchors are below)
+				double y = motion.y;
+				if (y < 0) y = motion.y * 0.90D;
+				y += 0.008D; // minimal gravity compensation
 				player.setDeltaMovement(motion.x * 0.995D, y, motion.z * 0.995D); // preserve sideways momentum (swing)
 				player.fallDistance = 0.0F;
 			} else {
