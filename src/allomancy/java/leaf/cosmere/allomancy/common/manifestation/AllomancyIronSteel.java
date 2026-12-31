@@ -699,6 +699,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			// turn off tethers to avoid conflict
 			ironTetherLatchedClient = false;
 			ironTetherMarkerClient = null;
+			blocks.clear();
+			entities.clear();
 			hasChanged = true;
 		}
 
