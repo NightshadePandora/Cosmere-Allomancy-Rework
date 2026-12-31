@@ -23,6 +23,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.BasicItemListing;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.village.VillagerTradesEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -32,13 +34,15 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 
 @Mod.EventBusSubscriber(modid = Cosmere.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class CommonEvents
 {
-	private static final Map<Long, Float> PEWTER_EXPLOSION_DAMAGE = new HashMap<>();
+	private static final Map<ResourceKey<Level>, Map<Long, Float>> PEWTER_EXPLOSION_DAMAGE = new HashMap<>();
 
 	@SubscribeEvent
 	public static void onExplosionDetonate(ExplosionEvent.Detonate event)
@@ -57,6 +61,7 @@ public class CommonEvents
 				power = f.getFloat(event.getExplosion());
 			} catch (Throwable ignored2) {}
 		}
+		Map<Long, Float> map = PEWTER_EXPLOSION_DAMAGE.computeIfAbsent(level.dimension(), k -> new HashMap<>());
 		Iterator<BlockPos> it = event.getAffectedBlocks().iterator();
 		while (it.hasNext()) {
 			BlockPos pos = it.next();
@@ -67,20 +72,59 @@ public class CommonEvents
 			// Scale: point-blank TNT (4.0) should take 3 hits => threshold 12.0
 			float add = Math.max(1.0F, power);
 			long key = pos.asLong();
-			float newVal = PEWTER_EXPLOSION_DAMAGE.getOrDefault(key, 0.0F) + add;
+			float newVal = map.getOrDefault(key, 0.0F) + add;
 			if (newVal >= 12.0F) {
-				PEWTER_EXPLOSION_DAMAGE.remove(key);
+				map.remove(key);
 				// allow break (keep in affected blocks)
-				// also clear destroy progress
-				level.destroyBlockProgress(-12345 - (pos.hashCode() & 0x7FFF), pos, -1);
+				level.destroyBlockProgress(pewterBreakId(pos), pos, -1);
 			} else {
-				PEWTER_EXPLOSION_DAMAGE.put(key, newVal);
+				map.put(key, newVal);
 				it.remove(); // prevent break
-				// show vanilla crack overlay as persistent-ish progress
 				int stage = Math.min(9, (int) ((newVal / 12.0F) * 10.0F));
-				level.destroyBlockProgress(-12345 - (pos.hashCode() & 0x7FFF), pos, stage);
+				level.destroyBlockProgress(pewterBreakId(pos), pos, stage);
 			}
 		}
+	}
+
+	@SubscribeEvent
+	public static void onBlockBreak(BlockEvent.BreakEvent event)
+	{
+		if (!(event.getLevel() instanceof ServerLevel level)) return;
+		BlockPos pos = event.getPos();
+		Map<Long, Float> map = PEWTER_EXPLOSION_DAMAGE.get(level.dimension());
+		if (map != null) map.remove(pos.asLong());
+		BlockState state = event.getState();
+		if (state.getBlock() instanceof MetalBlock metalBlock && metalBlock.getMetalType() == Metals.MetalType.PEWTER) {
+			level.destroyBlockProgress(pewterBreakId(pos), pos, -1);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onServerTick(TickEvent.ServerTickEvent event)
+	{
+		if (event.phase != TickEvent.Phase.END) return;
+		if (event.getServer().getTickCount() % 40 != 0) return; // refresh every 2s
+		for (var entry : PEWTER_EXPLOSION_DAMAGE.entrySet()) {
+			ServerLevel level = event.getServer().getLevel(entry.getKey());
+			if (level == null) continue;
+			var it = entry.getValue().entrySet().iterator();
+			while (it.hasNext()) {
+				var e = it.next();
+				BlockPos pos = BlockPos.of(e.getKey());
+				BlockState state = level.getBlockState(pos);
+				if (!(state.getBlock() instanceof MetalBlock metalBlock) || metalBlock.getMetalType() != Metals.MetalType.PEWTER) {
+					level.destroyBlockProgress(pewterBreakId(pos), pos, -1);
+					it.remove();
+					continue;
+				}
+				int stage = Math.min(9, (int) ((e.getValue() / 12.0F) * 10.0F));
+				level.destroyBlockProgress(pewterBreakId(pos), pos, stage);
+			}
+		}
+	}
+
+	private static int pewterBreakId(BlockPos pos) {
+		return -123450 - (Math.abs(pos.hashCode()) % 10000);
 	}
 	@SubscribeEvent
 	public static void registerCommands(RegisterCommandsEvent event)
