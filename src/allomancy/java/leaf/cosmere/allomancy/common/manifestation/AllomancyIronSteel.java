@@ -1116,7 +1116,8 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		}
 
 		// State 1 movement base (kept separate from normal Precision behavior)
-		if ((hasAnchors || hasRopeAnchor) && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
+		boolean ironRopePullActive = !isPush && (data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1);
+		if ((hasAnchors || (hasRopeAnchor && !ironRopePullActive)) && cap.getState(this) == 1 && data.getLiving() instanceof Player player)
 		{
 			applyStateMovementBase(data, player);
 			applyCornerForgiveness(player);
