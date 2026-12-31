@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.PostChain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -45,13 +44,14 @@ public class TinVisionHandler {
 		float targetGain = 0.0F;
 		float targetGlare = 0.0F;
 		if (tin.active) {
-			double light = sampleLocalLight(mc);
+			double light = sampleLocalLight(mc); // 0..15 (block+sky), trilinear
 			// Constraint: light level 0 stays the same for both burning and flaring.
 			if (light > 0.001D) {
 				float sense = tin.flaring ? 2.0F : 1.0F;
-				targetGain = sense;
-				double exposure = sense * Mth.clamp(light, 0.0D, 15.0D) / 15.0D;
-				targetGlare = (float) Mth.clamp((exposure - 0.25D) / 1.0D, 0.0D, 1.0D);
+				double lightNorm = Mth.clamp(light, 0.0D, 15.0D) / 15.0D;
+				double exposure = sense * lightNorm;
+				targetGain = (float) (sense * (0.20D + 0.80D * lightNorm));
+				targetGlare = (float) Mth.clamp((exposure - 0.25D) / 0.75D, 0.0D, 1.0D);
 			}
 		}
 
@@ -73,7 +73,7 @@ public class TinVisionHandler {
 		return current;
 	}
 
-	// Trilinear local light sample (Invested-style), based on actual block light.
+	// Trilinear local light sample (Invested-style), based on actual local light.
 	private static double sampleLocalLight(Minecraft mc) {
 		Vec3 eye = mc.player.getEyePosition();
 		double x = eye.x - 0.5D;
@@ -95,8 +95,8 @@ public class TinVisionHandler {
 					double w = wx * wy * (iz == 0 ? 1.0D - dz : dz);
 					if (w <= 0.0D) continue;
 					pos.set(x0 + ix, y0 + iy, z0 + iz);
-					// Use block light (requested). This keeps 0-light behavior unchanged.
-					int bl = mc.level.getBrightness(LightLayer.BLOCK, pos);
+					// Use max local raw brightness (like Invested). 0 = no effect (same for burning/flaring).
+					int bl = mc.level.getMaxLocalRawBrightness(pos);
 					total += w * bl;
 				}
 			}
@@ -136,7 +136,7 @@ public class TinVisionHandler {
 			}
 			setUniform(chain, "Gain", gain);
 			setUniform(chain, "Glare", glare);
-			setUniform(chain, "Floor", 0.03F);
+			setUniform(chain, "Floor", 0.08F);
 		} catch (Throwable ignored) {
 			active = false;
 		}
