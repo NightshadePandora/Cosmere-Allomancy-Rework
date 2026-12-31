@@ -774,7 +774,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			nbt.putBoolean("lock", lock);
 			if (!isPush) nbt.putBoolean("ironTether", ironTetherLatchedClient);
 			nbt.putBoolean("steelJump", steelJump);
-			if (catapultCharging)
+			if (catapultCharging || (ironCatapultChargeTicks > 0 && keyDown && !ctrlDown))
 			{
 				nbt.putInt("catapultCharge", ironCatapultChargeTicks);
 			}
@@ -1161,6 +1161,10 @@ public class AllomancyIronSteel extends AllomancyManifestation
 	{
 		//perform the entity move thing.
 		SpiritwebCapability data = (SpiritwebCapability) cap;
+		// Catapult charging/paused hold: anchors selected but pull blocked until launch
+		if (!isPush && data.catapultCharge > 0 && !data.catapultReleaseRequested) {
+			return;
+		}
 		//todo change this. We shouldn't be setting data on the manifestation base
 		List<BlockPos> blocks = isPush ? data.pushBlocks : data.pullBlocks;
 		List<Integer> entities = isPush ? data.pushEntities : data.pullEntities;
