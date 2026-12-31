@@ -1479,7 +1479,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (ironStabilize) base = 2.0D * forceMultiplier * support; // strong pull, speed capped separately
 		Vec3 next;
 		if (ironClimbSwing) {
-			// Pendulum swing (option 3): preserve tangential momentum, constrain outward radial only when taut.
+			// Stable spider-climb: additive pull in intended direction, multi-anchor support for stability.
 			Vec3 v = current;
 			boolean tetherMode = data.ironTetherActive;
 			boolean hasIntent = Math.abs(data.intendedDirX) + Math.abs(data.intendedDirY) + Math.abs(data.intendedDirZ) > 1.0E-6;
@@ -1488,58 +1488,46 @@ public class AllomancyIronSteel extends AllomancyManifestation
 			if (tetherMode) tighten = Math.min(1.0D, tighten + 0.06D); else tighten = Math.max(0.0D, tighten - 0.12D);
 			if (tid != null) TETHER_TIGHTEN.put(tid, tighten);
 
-			Vec3 radialAxis = anchorDir; // toward anchors
-			double radialSpeed = v.dot(radialAxis);
-			Vec3 tangential = v.subtract(radialAxis.scale(radialSpeed));
-			Vec3 radial = radialAxis.scale(radialSpeed);
+			// Stabilize lateral drift relative to intended direction (or hold center when no intent)
+			Vec3 holdDir = hasIntent ? intendedN : anchorDir;
+			Vec3 lateral = v.subtract(holdDir.scale(v.dot(holdDir)));
+			double lateralDamp = Mth.clamp((tetherMode ? 0.18D : 0.05D) + support * 0.05D, 0.03D, 0.28D);
+			Vec3 correction = Vec3.ZERO;
+			if (lateral.lengthSqr() > (tetherMode ? 0.0002D : 0.0009D)) {
+				correction = lateral.scale(-lateralDamp);
+			}
 
 			double entryRamp = Mth.clamp((support - 0.08D) / 0.20D, 0.60D, 1.0D);
 			Vec3 pull = Vec3.ZERO;
 			if (hasIntent) {
-				// Intent steers swing; pull is gentle, not a hard lock
-				pull = finalDir.scale(base * (tetherMode ? 0.10D : 0.28D) * entryRamp);
+				pull = finalDir.scale(base * (tetherMode ? 0.10D : 0.50D) * entryRamp);
 			} else if (tetherMode) {
+				// No input: hold in place against gravity/drift using anchor support (no side tug)
 				pull = anchorDir.scale(base * 0.06D * entryRamp * support);
 			}
 
-			// Keep tangential momentum (swing). Only constrain outward radial when stretching away from anchors.
-			double outward = -radialSpeed; // away from anchor
-			if (outward > 0 && support > 0.05D) {
-				double constrain = tetherMode ? 0.85D : 0.55D;
-				radial = radialAxis.scale(radialSpeed + outward * constrain); // reduce outward escape
-			}
-
-			// Small lateral correction for control, but much weaker than before to preserve swing
-			Vec3 holdDir = hasIntent ? intendedN : anchorDir;
-			Vec3 lateral = tangential.subtract(holdDir.scale(tangential.dot(holdDir)));
-			Vec3 correction = Vec3.ZERO;
-			double lateralDamp = tetherMode ? (0.10D + support * 0.05D) : (0.02D + support * 0.02D);
-			if (lateral.lengthSqr() > (tetherMode ? 0.0002D : 0.0025D)) {
-				correction = lateral.scale(-lateralDamp);
-			}
-
 			if (tetherMode) {
-				double damp = 0.72D - (0.16D * tighten);
-				tangential = tangential.scale(damp);
-				radial = radial.scale(damp);
-				correction = correction.add(v.scale(-0.10D * tighten));
+				// Tighten gradually: strong damping, near-zero drift
+				double damp = 0.70D - (0.18D * tighten);
+				v = v.scale(damp);
+				correction = correction.add(v.scale(-0.18D * tighten));
+				// counter gravity while holding (stronger when no input to prevent downward drift)
 				if (!living.onGround() && !living.isInWater() && !living.isFallFlying() && !living.onClimbable()) {
 					double antiGravity = hasIntent ? (0.02D * tighten) : (0.06D * tighten);
-					radial = radial.add(new Vec3(0, antiGravity, 0));
-					if (!hasIntent && radial.y < 0) radial = new Vec3(radial.x, radial.y * 0.35D, radial.z);
+					v = v.add(0, antiGravity, 0);
+					if (!hasIntent && v.y < 0) v = new Vec3(v.x, v.y * 0.35D, v.z);
 				}
 			}
 
-			Vec3 nextVel = tangential.add(radial).add(pull).add(correction);
-			// rope-pull reel (same swing engine): Space reels in, Sneak reels out
-			if (!tetherMode && (data.ropePullAnchorBlock != null || data.ropePullAnchorEntity != -1) && data.ropeReelDir != 0) {
-				nextVel = nextVel.add(finalDir.scale(0.06D * data.ropeReelDir));
-			}
-
-			// soft speed shaping (no dead-stop), preserve momentum
-			float cap = tetherMode ? (float)(0.08D + (0.18D * (1.0D - tighten))) : 2.2F;
-			nextVel = VectorHelper.ClampMagnitude(nextVel, cap).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
-			next = nextVel;
+			Vec3 delta = pull.add(correction);
+			double maxStepXZ = tetherMode ? (0.03D + 0.03D * (1.0D - tighten)) : 0.16D;
+			double maxStepY  = tetherMode ? (0.04D + 0.04D * (1.0D - tighten)) : 0.20D;
+			double dx = Mth.clamp(delta.x, -maxStepXZ, maxStepXZ);
+			double dz = Mth.clamp(delta.z, -maxStepXZ, maxStepXZ);
+			double dy = Mth.clamp(delta.y, -maxStepY,  maxStepY);
+			next = v.add(new Vec3(dx, dy, dz));
+			float cap = tetherMode ? (float)(0.08D + (0.18D * (1.0D - tighten))) : 1.2F;
+			next = VectorHelper.ClampMagnitude(next, cap).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 		} else {
 			Vec3 desired = VectorHelper.ClampMagnitude(current.add(finalDir.scale(base)), 2.5F).multiply(adjustedWeight, adjustedWeight, adjustedWeight);
 			// Smooth without dampening: cap per-tick velocity delta (acceleration limit), keep full target force/momentum.
