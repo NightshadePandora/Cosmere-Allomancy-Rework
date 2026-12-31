@@ -722,7 +722,7 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		if (hasChanged)
 		{
 			CompoundTag nbt = new CompoundTag();
-			if ((!isPush && ironClimb) || (isPush && steelFlight)) {
+			if ((!isPush && ironClimb) || (isPush && steelFlight) || (!isPush && ropePullHeld)) {
 				Vec3 intendedDirSend = computeClientIntendedDirection(player);
 
 
@@ -942,30 +942,38 @@ public class AllomancyIronSteel extends AllomancyManifestation
 		// Pendulum rope constraint (old lock-style): keep tangential swing, cancel radial, small inward correction
 		double stretch = dist - ropeLen;
 		Vec3 vel = player.getDeltaMovement();
-		if (stretch > 0.0D) {
+		Vec3 intended = new Vec3(data.intendedDirX, data.intendedDirY, data.intendedDirZ);
+		Vec3 airControl = Vec3.ZERO;
+		if (intended.lengthSqr() > 1.0E-6) {
+			// light WASD pump/steer while swinging (rope only)
+			airControl = intended.normalize().scale(0.035D * (0.7D + strengthFactor * 0.6D));
+		}
+		if (stretch > 0.05D) {
 			double radialSpeed = vel.dot(dir); // positive = toward anchor
 			Vec3 tangential = vel.subtract(dir.scale(radialSpeed));
 			// preserve tangential fully; remove radial oscillation
 			double correction = Mth.clamp(stretch * 0.06D, 0.0D, 0.20D);
-			Vec3 next = tangential.add(dir.scale(correction));
+			Vec3 next = tangential.add(dir.scale(correction)).add(airControl);
 			// reel controls
 			if (data.ropeReelDir > 0) {
 				double reelInSpeed = 0.22D * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
 				next = next.add(dir.scale(reelInSpeed));
 			} else if (data.ropeReelDir < 0) {
 				// letting rope out: keep swing, no inward correction
-				next = tangential;
+				next = tangential.add(airControl);
 			}
 			player.setDeltaMovement(next);
 			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		} else {
-			// slack: full momentum; reel-in can still pull rope taut
+			// slack / near-rope-length: full momentum (avoid dead-zone at swing bottom)
+			Vec3 next = vel.add(airControl);
 			if (data.ropeReelDir > 0) {
 				double reelInSpeed2 = 0.18D * (0.6D + strengthFactor) * Math.max(0.75D, allomancy * 0.7D);
-				player.setDeltaMovement(vel.add(dir.scale(reelInSpeed2)));
-				player.hurtMarked = true;
+				next = next.add(dir.scale(reelInSpeed2));
 			}
+			player.setDeltaMovement(next);
+			player.hurtMarked = true;
 			player.fallDistance = 0.0F;
 		}
 	}
