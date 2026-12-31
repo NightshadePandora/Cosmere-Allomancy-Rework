@@ -19,7 +19,7 @@ void main() {
     float bright = smoothstep(0.10, 1.0, luma);
     float hi = smoothstep(0.45, 1.0, luma);
 
-    // Simple neighbor bloom on bright areas
+    // Neighbor bloom on bright areas
     if (Glare > 0.001) {
         vec2 step = (1.0 + 6.0 * Glare) / InSize;
         vec3 b = texture(DiffuseSampler, texCoord + vec2(step.x, 0.0)).rgb
@@ -37,5 +37,5 @@ void main() {
     // Extra shine on highlights
     lit += vec3(hi * Gain * (0.10 + 0.40 * Glare));
 
-    fragColor = vec4(clamp(lit, 0.0, 3.0), 1.0);
+    fragColor = vec4(clamp(lit, 0.0, 3.5), 1.0);
 }

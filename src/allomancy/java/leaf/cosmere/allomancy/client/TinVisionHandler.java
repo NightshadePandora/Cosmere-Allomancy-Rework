@@ -163,28 +163,66 @@ public class TinVisionHandler {
 			for (Object pass : passes) {
 				if (pass == null) continue;
 				try {
-					java.lang.reflect.Method getEffect = pass.getClass().getMethod("getEffect");
-					Object effect = getEffect.invoke(pass);
+					Object effect = invokeNoArg(pass, "getEffect", "m_110074_");
 					if (effect == null) continue;
-					java.lang.reflect.Method safeGetUniform = effect.getClass().getMethod("safeGetUniform", String.class);
-					Object uniform = safeGetUniform.invoke(effect, name);
+					Object uniform = invokeString(effect, "safeGetUniform", "m_110083_", name);
 					if (uniform == null) continue;
-					java.lang.reflect.Method set = uniform.getClass().getMethod("set", float.class);
-					set.invoke(uniform, value);
-				} catch (Throwable ignored) {
-					try {
-						java.lang.reflect.Method getEffect = pass.getClass().getMethod("m_110074_");
-						Object effect = getEffect.invoke(pass);
-						if (effect == null) continue;
-						java.lang.reflect.Method safeGetUniform = effect.getClass().getMethod("m_110083_", String.class);
-						Object uniform = safeGetUniform.invoke(effect, name);
-						if (uniform == null) continue;
-						java.lang.reflect.Method set = uniform.getClass().getMethod("m_5673_", float.class);
-						set.invoke(uniform, value);
-					} catch (Throwable ignored2) {}
-				}
+					invokeFloat(uniform, value, "set", "m_5805_", "m_5673_");
+				} catch (Throwable ignored) {}
 			}
 		} catch (Throwable ignored) {}
+	}
+
+	private static Object invokeNoArg(Object obj, String... names) throws Exception {
+		for (String n : names) {
+			try {
+				java.lang.reflect.Method m = obj.getClass().getMethod(n);
+				m.setAccessible(true);
+				return m.invoke(obj);
+			} catch (NoSuchMethodException ignored) {}
+		}
+		for (java.lang.reflect.Method m : obj.getClass().getMethods()) {
+			if (m.getParameterCount() == 0 && m.getReturnType().getName().contains("EffectInstance")) {
+				m.setAccessible(true);
+				return m.invoke(obj);
+			}
+		}
+		return null;
+	}
+
+	private static Object invokeString(Object obj, String name1, String name2, String arg) throws Exception {
+		for (String n : new String[]{name1, name2}) {
+			try {
+				java.lang.reflect.Method m = obj.getClass().getMethod(n, String.class);
+				m.setAccessible(true);
+				return m.invoke(obj, arg);
+			} catch (NoSuchMethodException ignored) {}
+		}
+		for (java.lang.reflect.Method m : obj.getClass().getMethods()) {
+			if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == String.class && m.getReturnType().getName().contains("Uniform")) {
+				m.setAccessible(true);
+				return m.invoke(obj, arg);
+			}
+		}
+		return null;
+	}
+
+	private static void invokeFloat(Object obj, float value, String... names) throws Exception {
+		for (String n : names) {
+			try {
+				java.lang.reflect.Method m = obj.getClass().getMethod(n, float.class);
+				m.setAccessible(true);
+				m.invoke(obj, value);
+				return;
+			} catch (NoSuchMethodException ignored) {}
+		}
+		for (java.lang.reflect.Method m : obj.getClass().getMethods()) {
+			if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == float.class && m.getReturnType() == void.class) {
+				m.setAccessible(true);
+				m.invoke(obj, value);
+				return;
+			}
+		}
 	}
 
 	private static void disable(Minecraft mc) {
