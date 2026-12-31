@@ -9,8 +9,11 @@ import leaf.cosmere.api.Metals;
 import leaf.cosmere.common.cap.entity.SpiritwebCapability;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.event.TickEvent;
@@ -25,8 +28,8 @@ import java.util.List;
 public class TinVisionHandler {
 	private static final ResourceLocation TIN_SHADER = Allomancy.rl("shaders/post/tin.json");
 	private static boolean active = false;
-	private static float currentStrength = 0.0F;
-	private static float currentFlaring = 0.0F;
+	private static float gain = 0.0F;
+	private static float glare = 0.0F;
 	private static int lastW = -1;
 	private static int lastH = -1;
 
@@ -39,34 +42,66 @@ public class TinVisionHandler {
 		}
 
 		TinState tin = getTinState(mc);
+		float targetGain = 0.0F;
+		float targetGlare = 0.0F;
 		if (tin.active) {
-			float brightness = mc.level.getSkyDarken(1.0F);
-			float local = mc.level.getMaxLocalRawBrightness(mc.player.blockPosition()) / 15.0F;
-			float lightLevel = Mth.clamp((1.0F - brightness) * 0.7F + local * 0.3F, 0.0F, 1.0F);
-			float ramp = (float) Math.pow(lightLevel, 0.35D);
-			float targetStrength = (0.30F + (ramp * 4.80F));
-			// Block-light driven scaling (global): keep light level 0 exactly as before; boost 1+.
-			int blockLight = 0;
-			try { blockLight = mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, mc.player.blockPosition()); } catch (Throwable ignored) {}
-			if (blockLight > 0) {
-				float bl = Mth.clamp(blockLight / 15.0F, 0.0F, 1.0F);
-				float blRamp = (float) Math.pow(bl, 0.60D);
-				targetStrength = (0.30F + (ramp * 4.80F)) * (1.0F + (0.35F * blRamp) + (1.25F * bl));
+			double light = sampleLocalLight(mc);
+			// Constraint: light level 0 stays the same for both burning and flaring.
+			if (light > 0.001D) {
+				float sense = tin.flaring ? 2.0F : 1.0F;
+				targetGain = sense;
+				double exposure = sense * Mth.clamp(light, 0.0D, 15.0D) / 15.0D;
+				targetGlare = (float) Mth.clamp((exposure - 0.25D) / 1.0D, 0.0D, 1.0D);
 			}
-			if (tin.flaring) targetStrength *= 2.0F; // flaring = double
-			float targetFlaring = tin.flaring ? 1.0F : 0.0F;
-			currentStrength = Mth.lerp(0.18F, currentStrength, targetStrength);
-			currentFlaring = Mth.lerp(0.20F, currentFlaring, targetFlaring);
-			enableOrUpdate(mc);
-		} else {
-			currentStrength = Mth.lerp(0.20F, currentStrength, 0.0F);
-			currentFlaring = Mth.lerp(0.20F, currentFlaring, 0.0F);
-			if (active && currentStrength < 0.02F) {
+		}
+
+		gain = approach(gain, targetGain, 0.15F);
+		glare = approach(glare, targetGlare, 0.04F);
+
+		if (gain >= 0.01F || glare >= 0.01F || active) {
+			if (gain < 0.01F && glare < 0.01F) {
 				disable(mc);
-			} else if (active) {
+			} else {
 				enableOrUpdate(mc);
 			}
 		}
+	}
+
+	private static float approach(float current, float target, float step) {
+		if (current < target) return Math.min(target, current + step);
+		if (current > target) return Math.max(target, current - step);
+		return current;
+	}
+
+	// Trilinear local light sample (Invested-style), based on actual block light.
+	private static double sampleLocalLight(Minecraft mc) {
+		Vec3 eye = mc.player.getEyePosition();
+		double x = eye.x - 0.5D;
+		double y = eye.y - 0.5D;
+		double z = eye.z - 0.5D;
+		int x0 = Mth.floor(x);
+		int y0 = Mth.floor(y);
+		int z0 = Mth.floor(z);
+		double dx = x - x0;
+		double dy = y - y0;
+		double dz = z - z0;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		double total = 0.0D;
+		for (int ix = 0; ix <= 1; ix++) {
+			double wx = ix == 0 ? 1.0D - dx : dx;
+			for (int iy = 0; iy <= 1; iy++) {
+				double wy = iy == 0 ? 1.0D - dy : dy;
+				for (int iz = 0; iz <= 1; iz++) {
+					double w = wx * wy * (iz == 0 ? 1.0D - dz : dz);
+					if (w <= 0.0D) continue;
+					pos.set(x0 + ix, y0 + iy, z0 + iz);
+					// Use block light (requested). This keeps 0-light behavior unchanged.
+					int bl = mc.level.getBrightness(LightLayer.BLOCK, pos);
+					total += w * bl;
+				}
+			}
+		}
+		return total;
 	}
 
 	public static void reset() {
@@ -77,28 +112,31 @@ public class TinVisionHandler {
 		try {
 			PostChain chain = mc.gameRenderer.currentEffect();
 			if (chain == null || !active) {
-				// only load if no other effect is active
 				if (chain == null) {
 					mc.gameRenderer.loadEffect(TIN_SHADER);
 					chain = mc.gameRenderer.currentEffect();
 					active = chain != null;
-					lastW = -1; lastH = -1;
+					lastW = -1;
+					lastH = -1;
 				} else {
-					// another shader active; don't override
 					active = false;
 					return;
 				}
 			}
-			if (chain == null) { active = false; return; }
-			// resize if needed
+			if (chain == null) {
+				active = false;
+				return;
+			}
 			int w = mc.getWindow().getWidth();
 			int h = mc.getWindow().getHeight();
 			if (w != lastW || h != lastH) {
 				chain.resize(w, h);
-				lastW = w; lastH = h;
+				lastW = w;
+				lastH = h;
 			}
-			setUniform(chain, "Strength", currentStrength);
-			setUniform(chain, "Flaring", currentFlaring);
+			setUniform(chain, "Gain", gain);
+			setUniform(chain, "Glare", glare);
+			setUniform(chain, "Floor", 0.03F);
 		} catch (Throwable ignored) {
 			active = false;
 		}
@@ -113,7 +151,6 @@ public class TinVisionHandler {
 				try { passesField = c.getDeclaredField("passes"); } catch (NoSuchFieldException ignored) { c = c.getSuperclass(); }
 			}
 			if (passesField == null) {
-				// try SRG-ish name fallback
 				c = chain.getClass();
 				while (c != null && passesField == null) {
 					try { passesField = c.getDeclaredField("f_110009_"); } catch (NoSuchFieldException ignored) { c = c.getSuperclass(); }
@@ -126,7 +163,6 @@ public class TinVisionHandler {
 			for (Object pass : passes) {
 				if (pass == null) continue;
 				try {
-					// PostPass.getEffect().safeGetUniform(name).set(value)
 					java.lang.reflect.Method getEffect = pass.getClass().getMethod("getEffect");
 					Object effect = getEffect.invoke(pass);
 					if (effect == null) continue;
@@ -136,7 +172,6 @@ public class TinVisionHandler {
 					java.lang.reflect.Method set = uniform.getClass().getMethod("set", float.class);
 					set.invoke(uniform, value);
 				} catch (Throwable ignored) {
-					// try SRG names
 					try {
 						java.lang.reflect.Method getEffect = pass.getClass().getMethod("m_110074_");
 						Object effect = getEffect.invoke(pass);
@@ -156,16 +191,16 @@ public class TinVisionHandler {
 		try {
 			if (active && mc != null && mc.gameRenderer != null) {
 				PostChain chain = mc.gameRenderer.currentEffect();
-				// only shut down if it's ours (or we think it is)
 				if (chain != null) {
 					mc.gameRenderer.shutdownEffect();
 				}
 			}
 		} catch (Throwable ignored) {}
 		active = false;
-		currentStrength = 0.0F;
-		currentFlaring = 0.0F;
-		lastW = -1; lastH = -1;
+		gain = 0.0F;
+		glare = 0.0F;
+		lastW = -1;
+		lastH = -1;
 	}
 
 	private static TinState getTinState(Minecraft mc) {

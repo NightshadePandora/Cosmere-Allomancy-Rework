@@ -1,25 +1,46 @@
-#version 150
+﻿#version 150
 
 uniform sampler2D DiffuseSampler;
-uniform float Strength;
-uniform float Flaring;
+uniform vec2 InSize;
+uniform float Gain;
+uniform float Glare;
+uniform float Floor;
 
 in vec2 texCoord;
 out vec4 fragColor;
 
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+const float TONE = 3.0;
+const float DAZZLE = 6.0;
+
 void main() {
-    vec4 c = texture(DiffuseSampler, texCoord);
-    float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 color = texture(DiffuseSampler, texCoord).rgb;
+    vec3 lit = color;
 
-    // Dark stays near baseline; bright ramps extremely hard.
-    float brightRamp = pow(smoothstep(0.08, 1.0, lum), 2.2);
-    float bloomMask = smoothstep(0.30, 1.0, lum);
+    if (Glare > 0.0) {
+        vec2 step = (1.0 + 7.0 * Glare) / InSize;
+        vec2 diag = step * 0.7071;
+        vec3 bleed = texture(DiffuseSampler, texCoord + vec2(step.x, 0.0)).rgb
+                + texture(DiffuseSampler, texCoord - vec2(step.x, 0.0)).rgb
+                + texture(DiffuseSampler, texCoord + vec2(0.0, step.y)).rgb
+                + texture(DiffuseSampler, texCoord - vec2(0.0, step.y)).rgb
+                + texture(DiffuseSampler, texCoord + diag).rgb
+                + texture(DiffuseSampler, texCoord - diag).rgb
+                + texture(DiffuseSampler, texCoord + vec2(diag.x, -diag.y)).rgb
+                + texture(DiffuseSampler, texCoord + vec2(-diag.x, diag.y)).rgb;
+        lit = mix(lit, max(lit, bleed * 0.125), Glare);
+    }
 
-    float lift = Strength * brightRamp * (1.2 + lum * 7.0);
-    float bloom = Strength * bloomMask * (0.7 + 2.5 * Flaring) * (0.8 + brightRamp * 3.2);
+    float luma = dot(lit, LUMA);
+    float t = clamp((luma - Floor) / max(1.0 - Floor, 1e-4), 0.0, 1.0);
 
-    vec3 rgb = c.rgb + (c.rgb * lift) + vec3(bloom);
-    // slight contrast push so dark areas don't wash out as much
-    rgb = mix(rgb, rgb * rgb, 0.06 * Strength);
-    fragColor = vec4(max(rgb, 0.0), c.a);
+    float open = TONE * Gain + DAZZLE * Glare;
+    float toned = Floor + (1.0 - Floor) * pow(t, 1.0 / (1.0 + open));
+    lit *= (luma > Floor) ? max(1.0, toned / max(luma, 1e-4)) : 1.0;
+
+    float gain = Gain * t;
+    lit = mix(vec3(dot(lit, LUMA)), lit, 1.0 / (1.0 + 0.45 * gain + 0.9 * Glare));
+    lit = mix(lit, vec3(1.0), 0.85 * Glare / (1.0 + 0.55 * Glare));
+
+    fragColor = vec4(lit, 1.0);
 }
