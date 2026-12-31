@@ -1,6 +1,7 @@
 package leaf.cosmere.allomancy.client;
 
 import leaf.cosmere.allomancy.client.gui.BurningMetalsHudOverlay;
+import leaf.cosmere.allomancy.client.gui.PewterHealthOverlay;
 import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.config.AllomancyConfigs;
 import net.minecraftforge.api.distmarker.Dist;
@@ -20,6 +21,9 @@ public class AllomancyClientModEvents
 			{
 				BurningMetalsHudOverlay.INSTANCE.render(gui, graphics, partialTick, screenWidth, screenHeight);
 			}
+		});
+		event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "pewter_health_overlay", (gui, graphics, partialTick, screenWidth, screenHeight) -> {
+			PewterHealthOverlay.INSTANCE.render(gui, graphics, partialTick, screenWidth, screenHeight);
 		});
 	}
 }

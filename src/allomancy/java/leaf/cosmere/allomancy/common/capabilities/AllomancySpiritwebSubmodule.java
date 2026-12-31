@@ -49,6 +49,7 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 {
 	final String INGESTED_KEY = "ingested_metals";
 	final String PEWTER_DELAYED_DAMAGE_KEY = "pewter_delayed_damage";
+	final String PEWTER_BUFFER_KEY = "pewter_buffer";
 	private CompoundTag moduleTag = null;
 
 	//metals ingested
@@ -57,6 +58,8 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 					.collect(Collectors.toMap(Function.identity(), type -> 0));
 
 	private float pewterDelayedDamage = 0;
+	// 10 hearts, each value = remaining hit stages (0 = broken)
+	private final int[] pewterBuffer = new int[10];
 
 	public static AllomancySpiritwebSubmodule getSubmodule(ISpiritweb data)
 	{
@@ -182,6 +185,14 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 		}
 
 		pewterDelayedDamage = CompoundNBTHelper.getFloat(moduleTag, PEWTER_DELAYED_DAMAGE_KEY, 0f);
+		if (moduleTag.contains(PEWTER_BUFFER_KEY)) {
+			int[] arr = moduleTag.getIntArray(PEWTER_BUFFER_KEY);
+			for (int i = 0; i < pewterBuffer.length; i++) {
+				pewterBuffer[i] = i < arr.length ? Math.max(0, arr[i]) : 0;
+			}
+		} else {
+			Arrays.fill(pewterBuffer, 0);
+		}
 	}
 
 	@Override
@@ -211,6 +222,7 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 		//put it in the new place
 		moduleTag.put(INGESTED_KEY, ingestedMetals);
 		moduleTag.putFloat(PEWTER_DELAYED_DAMAGE_KEY, pewterDelayedDamage);
+		moduleTag.putIntArray(PEWTER_BUFFER_KEY, pewterBuffer.clone());
 
 		compoundTag.put(Allomancy.MODID, moduleTag);
 	}
@@ -219,6 +231,7 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 	public void resetOnDeath(ISpiritweb spiritweb)
 	{
 		pewterDelayedDamage = 0f;
+		Arrays.fill(pewterBuffer, 0);
 	}
 
 	@Override
@@ -381,5 +394,34 @@ public class AllomancySpiritwebSubmodule implements ISpiritwebSubmodule
 	public void setPewterDelayedDamage(float pewterDelayedDamage)
 	{
 		this.pewterDelayedDamage = pewterDelayedDamage;
+	}
+
+	public int[] getPewterBuffer()
+	{
+		return pewterBuffer;
+	}
+
+	public int getPewterBufferMax(boolean flaring)
+	{
+		return flaring ? 4 : 2;
+	}
+
+	public void fillPewterBuffer(boolean flaring)
+	{
+		int max = getPewterBufferMax(flaring);
+		Arrays.fill(pewterBuffer, max);
+	}
+
+	public void clearPewterBuffer()
+	{
+		Arrays.fill(pewterBuffer, 0);
+	}
+
+	public boolean hasPewterBuffer()
+	{
+		for (int v : pewterBuffer) {
+			if (v > 0) return true;
+		}
+		return false;
 	}
 }

@@ -23,14 +23,19 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import leaf.cosmere.common.cap.entity.SpiritwebCapability;
+import leaf.cosmere.allomancy.common.registries.AllomancyManifestations;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -118,6 +123,20 @@ public class AllomancyEntityEventHandler
 	}
 
 	//then living hurt event
+	@SubscribeEvent
+	public static void onLivingJumpEvent(LivingEvent.LivingJumpEvent event)
+	{
+		if (!(event.getEntity() instanceof Player player)) return;
+		SpiritwebCapability.get(player).ifPresent(data -> {
+			int blocks = AllomancyPewter.getJumpBoostBlocks(data);
+			if (blocks <= 0) return;
+			// base jump is ~0.42 (1.25 blocks). 2 blocks ~= +0.20, 3 blocks ~= +0.38
+			double extra = blocks >= 3 ? 0.38D : 0.20D;
+			Vec3 motion = player.getDeltaMovement();
+			player.setDeltaMovement(motion.x, motion.y + extra, motion.z);
+		});
+	}
+
 	@SubscribeEvent
 	public static void onLivingHurtEvent(LivingHurtEvent event)
 	{

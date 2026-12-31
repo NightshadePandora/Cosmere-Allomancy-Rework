@@ -36,20 +36,11 @@ public class AllomancyInfoBlock extends AbstractWidget
 	protected void renderWidget(GuiGraphics pGuiGraphics, int pMouseX, int pMouseY, float pPartialTick)
 	{
 		Font font = Minecraft.getInstance().font;
-		float delayedDamagePewter = 0.f;
 		float scale = 0.8f;
 		int x = getX()+5;
 		int y = getY();
 		int width = getWidth();
 		int height = getHeight();
-		if (manifestation.getMetalType() == Metals.MetalType.PEWTER)
-		{
-			delayedDamagePewter = AllomancySpiritwebSubmodule.getSubmodule(spiritweb).getPewterDelayedDamage();
-			if (delayedDamagePewter > 0)
-			{
-				height += font.lineHeight;
-			}
-		}
 		int color = 0x99333333;
 
 		RenderSystem.disableCull();
@@ -60,12 +51,6 @@ public class AllomancyInfoBlock extends AbstractWidget
 
 		String text = I18n.get(manifestation.getTranslationKey());
 		GuiUtils.drawScaledString(font, pGuiGraphics, text, x, y+10, scale, 0xFFFFFFFF);
-
-		if (delayedDamagePewter > 0)
-		{
-			String delayedDamageText = String.format("Delayed damage: %.1f", delayedDamagePewter);
-			GuiUtils.drawScaledString(font, pGuiGraphics, delayedDamageText, x, y+12+font.lineHeight*2, scale, 0xFFFFFFFF);
-		}
 
 		int seconds = manifestation.getInvestitureRemaining(spiritweb);
 		int hours = seconds / 3600;

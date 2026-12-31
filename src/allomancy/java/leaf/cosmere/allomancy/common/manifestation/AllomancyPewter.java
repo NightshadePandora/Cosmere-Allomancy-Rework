@@ -5,22 +5,30 @@
 package leaf.cosmere.allomancy.common.manifestation;
 
 import leaf.cosmere.allomancy.common.capabilities.AllomancySpiritwebSubmodule;
-import leaf.cosmere.allomancy.common.config.AllomancyConfigs;
-import leaf.cosmere.allomancy.common.config.AllomancyServerConfig;
-import leaf.cosmere.allomancy.common.registries.AllomancyDamageTypesRegistry;
 import leaf.cosmere.allomancy.common.registries.AllomancyEffects;
-import leaf.cosmere.allomancy.common.registries.AllomancyManifestations;
-import leaf.cosmere.api.Manifestations;
 import leaf.cosmere.api.Metals;
 import leaf.cosmere.api.helpers.EffectsHelper;
 import leaf.cosmere.api.spiritweb.ISpiritweb;
 import leaf.cosmere.common.cap.entity.SpiritwebCapability;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+
+import java.util.UUID;
 
 //Increases Physical Abilities
 public class AllomancyPewter extends AllomancyManifestation
 {
+	private static final UUID PEWTER_SPEED_UUID = UUID.fromString("6f8f2e8d-4e7f-4d34-9f6e-7a4f7f0f1a11");
+	private static final UUID PEWTER_STEP_UUID = UUID.fromString("c7b3dd5f-3a5a-4e21-9a8a-2b4a0f3d9c22");
+
 	public AllomancyPewter(Metals.MetalType metalType)
 	{
 		super(metalType);
@@ -30,78 +38,165 @@ public class AllomancyPewter extends AllomancyManifestation
 	protected void applyEffectTick(ISpiritweb data)
 	{
 		LivingEntity livingEntity = data.getLiving();
+		boolean flaring = isFlaring(data);
 
-		//if we're here, we already know we are not compounding and have already 'paid' for the effect
-		//if (!isCompounding(data))
-		{
-			final double strength = getStrength(data, false);
-			//flaring gets extra out of the effect
-			int actionableStrength = (int) Math.round(strength) * getMode(data);
-			data.addEffect(EffectsHelper.getNewEffect(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), livingEntity, actionableStrength));
-		}
+		// Replace old pewter buff with direct, controlled effects.
+		data.removeEffect(EffectsHelper.getEffectUUID(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), livingEntity));
+		int resistAmp = flaring ? 1 : 0; // Resistance I / II
+		livingEntity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 20, resistAmp, false, false, true));
 
+		// Ensure buffer exists while active
 		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
+		ensurePewterBuffer(asm, flaring);
 
-		//todo come back to this, maybe configs, maybe fine tuning how often it reduces
-		if (asm.getPewterDelayedDamage() > 0 && getActiveTick(data) % 1200 == 0)
-		{
-			asm.setPewterDelayedDamage(asm.getPewterDelayedDamage() - 1);
+		// Slow regen while burning; flaring ~2x faster
+		if (data instanceof SpiritwebCapability) {
+			int interval = flaring ? 40 : 80;
+			if (getActiveTick(data) % interval == 0) {
+				regenPewterBuffer(asm, flaring);
+			}
 		}
+
+		applyMovementModifiers(livingEntity, flaring);
+		if (livingEntity instanceof Player player) {
+			applyCornerTolerance(player, flaring);
+		}
+	}
+
+	private static void ensurePewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring) {
+		if (asm == null) return;
+		if (!asm.hasPewterBuffer()) {
+			asm.fillPewterBuffer(flaring);
+		} else {
+			// Cap to current max (flaring gives higher cap; burning keeps existing up to 2)
+			int max = asm.getPewterBufferMax(flaring);
+			int[] buf = asm.getPewterBuffer();
+			for (int i = 0; i < buf.length; i++) {
+				if (buf[i] > max) buf[i] = max;
+			}
+		}
+	}
+
+	private static void regenPewterBuffer(AllomancySpiritwebSubmodule asm, boolean flaring) {
+		if (asm == null) return;
+		int max = asm.getPewterBufferMax(flaring);
+		int[] buf = asm.getPewterBuffer();
+		// Regen one stage on the most-damaged heart first
+		int best = -1;
+		for (int i = 0; i < buf.length; i++) {
+			if (buf[i] > 0 && buf[i] < max) { best = i; break; }
+		}
+		if (best == -1) {
+			for (int i = 0; i < buf.length; i++) {
+				if (buf[i] == 0) { best = i; break; }
+			}
+		}
+		if (best != -1) {
+			buf[best] = Math.min(max, buf[best] + 1);
+		}
+	}
+
+	private static void applyMovementModifiers(LivingEntity entity, boolean flaring) {
+		AttributeInstance speed = entity.getAttribute(Attributes.MOVEMENT_SPEED);
+		if (speed != null) {
+			double amount = flaring ? 0.20D : 0.10D;
+			AttributeModifier existing = speed.getModifier(PEWTER_SPEED_UUID);
+			if (existing == null || Math.abs(existing.getAmount() - amount) > 0.0001D) {
+				if (existing != null) speed.removeModifier(PEWTER_SPEED_UUID);
+				speed.addTransientModifier(new AttributeModifier(PEWTER_SPEED_UUID, "Pewter speed", amount, AttributeModifier.Operation.MULTIPLY_TOTAL));
+			}
+		}
+
+		AttributeInstance step = entity.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get());
+		if (step != null) {
+			double amount = 0.4D; // step assist (not stronger when flaring)
+			AttributeModifier existing = step.getModifier(PEWTER_STEP_UUID);
+			if (existing == null || Math.abs(existing.getAmount() - amount) > 0.0001D) {
+				if (existing != null) step.removeModifier(PEWTER_STEP_UUID);
+				step.addTransientModifier(new AttributeModifier(PEWTER_STEP_UUID, "Pewter step assist", amount, AttributeModifier.Operation.ADDITION));
+			}
+		}
+	}
+
+	public static void removeMovementModifiers(LivingEntity entity) {
+		AttributeInstance speed = entity.getAttribute(Attributes.MOVEMENT_SPEED);
+		if (speed != null && speed.getModifier(PEWTER_SPEED_UUID) != null) speed.removeModifier(PEWTER_SPEED_UUID);
+		AttributeInstance step = entity.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get());
+		if (step != null && step.getModifier(PEWTER_STEP_UUID) != null) step.removeModifier(PEWTER_STEP_UUID);
+	}
+
+	private static void applyCornerTolerance(Player player, boolean flaring) {
+		if (player.onGround()) return;
+		if (player.isCrouching() || player.isFallFlying() || player.isSwimming()) return;
+		Vec3 motion = player.getDeltaMovement();
+		if (motion.horizontalDistanceSqr() < 0.0025D) return;
+		if (!player.horizontalCollision) return;
+		double scale = flaring ? 0.35D : 0.20D;
+		Vec3 nudge = new Vec3(motion.x, 0, motion.z).normalize().scale(scale);
+		// small nudge to mimic balance/flow around corners
+		player.setDeltaMovement(motion.x + nudge.x * 0.05D, motion.y, motion.z + nudge.z * 0.05D);
 	}
 
 	@Override
 	public void onModeChange(ISpiritweb data, int lastMode)
 	{
 		super.onModeChange(data, lastMode);
+		if (isActive(data)) return;
 
-		if (data.getLiving().level().isClientSide || data.getMode(this) > 0)
-		{
-			return;
-		}
-
-		data.removeEffect(EffectsHelper.getEffectUUID(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), data.getLiving()));
-
-
+		LivingEntity living = data.getLiving();
+		data.removeEffect(EffectsHelper.getEffectUUID(AllomancyEffects.ALLOMANTIC_PEWTER.getEffect(), living));
+		living.removeEffect(MobEffects.DAMAGE_RESISTANCE);
+		removeMovementModifiers(living);
 		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
-		float delayedDamage = asm.getPewterDelayedDamage();
-		data.getLiving().hurt(AllomancyDamageTypesRegistry.PEWTER_DELAYED_DAMAGE.source(data.getLiving().level()), delayedDamage);
-		asm.setPewterDelayedDamage(0);
+		if (asm != null) asm.clearPewterBuffer();
+	}
 
+	public static int getJumpBoostBlocks(ISpiritweb data) {
+		AllomancyPewter pewter = (AllomancyPewter) leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.PEWTER).get();
+		if (pewter == null || !pewter.isActive(data)) return 0;
+		return pewter.isFlaring(data) ? 3 : 2;
 	}
 
 	public static void onLivingHurtEvent(LivingHurtEvent event)
 	{
-		if (event.isCanceled())
-		{
-			return;
+		if (event.isCanceled() || event.getAmount() <= 0) return;
+		LivingEntity living = event.getEntity();
+		var dataOpt = SpiritwebCapability.get(living);
+		if (dataOpt == null || !dataOpt.isPresent()) return;
+		var data = dataOpt.resolve().orElse(null);
+		if (data == null) return;
+
+		AllomancyPewter pewter = (AllomancyPewter) leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.PEWTER).get();
+		if (pewter == null || !pewter.isActive(data)) return;
+		AllomancySpiritwebSubmodule asm = AllomancySpiritwebSubmodule.getSubmodule(data);
+		if (asm == null) return;
+
+		boolean flaring = pewter.isFlaring(data);
+		ensurePewterBuffer(asm, flaring);
+
+		float damage = event.getAmount();
+		// Determine how many hearts affected by the (post-resistance) damage
+		int heartsAffected = (int) Math.ceil(Math.max(0.0F, damage) / 2.0F);
+		if (heartsAffected <= 0) return;
+		heartsAffected = Math.min(10, heartsAffected);
+
+		int[] buf = asm.getPewterBuffer();
+		int cracked = 0;
+		for (int i = 0; i < buf.length && cracked < heartsAffected; i++) {
+			if (buf[i] > 0) {
+				buf[i] -= 1;
+				cracked++;
+			}
 		}
 
-		LivingEntity livingEntity = event.getEntity();
-
-		SpiritwebCapability.get(livingEntity).ifPresent(data ->
-		{
-			AllomancyPewter pewter = (AllomancyPewter) AllomancyManifestations.ALLOMANCY_POWERS.get(Metals.MetalType.PEWTER).get();
-			if (pewter.isAllomanticBurn(data))
-			{
-				float damage = event.getAmount();
-				float damageReductionMultiplier = 1 - AllomancyConfigs.SERVER.PEWTER_DAMAGE_REDUCTION_LEVEL.get().floatValue();
-
-
-				if (damage >= livingEntity.getHealth() && pewter.isFlaring(data))
-				{
-						//prevent death by flaring
-						damageReductionMultiplier = 0.1f;
-				}
-
-
-				final float newDamageAmount = damage * damageReductionMultiplier;
-				final float delayedDamage = damage - newDamageAmount;
-
-				event.setAmount(newDamageAmount);
-				AllomancySpiritwebSubmodule asm = (AllomancySpiritwebSubmodule) data.getSubmodule(Manifestations.ManifestationTypes.ALLOMANCY);
-				asm.setPewterDelayedDamage(asm.getPewterDelayedDamage() + delayedDamage);
+		if (cracked > 0) {
+			// Absorb the portion of damage corresponding to cracked hearts
+			float absorbed = Math.min(damage, cracked * 2.0F);
+			float remaining = Math.max(0.0F, damage - absorbed);
+			event.setAmount(remaining);
+			if (data instanceof SpiritwebCapability cap) {
+				cap.syncToClients(null);
 			}
-
-		});
+		}
 	}
 }
