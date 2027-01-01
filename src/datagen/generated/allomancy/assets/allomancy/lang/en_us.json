@@ -1,4 +1,4 @@
-{
+﻿{
   "advancements.allomancy.allomancy.aluminum.description": "Test description: Allomantic Aluminum",
   "advancements.allomancy.allomancy.aluminum.title": "Allomantic Aluminum",
   "advancements.allomancy.allomancy.atium.description": "Test description: Allomantic Atium",
@@ -75,6 +75,8 @@
   "effect.allomancy.allomantic_brass_stun": "Allomantic Brass Stun",
   "effect.allomancy.allomantic_pewter": "Allomantic Pewter",
   "effect.allomancy.copper_cloud": "Copper Cloud",
+  "effect.allomancy.frenzy": "Frenzy",
+  "effect.allomancy.numb": "Numb",
   "entity.allomancy.coin_projectile": "Coin Projectile",
   "entry.aluminum": "Aluminum - Aluminum Gnat",
   "entry.atium": "Atium - Seer",

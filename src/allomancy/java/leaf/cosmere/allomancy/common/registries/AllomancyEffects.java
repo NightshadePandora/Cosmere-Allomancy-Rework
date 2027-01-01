@@ -8,6 +8,8 @@ import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.effects.AllomancyBoostEffect;
 import leaf.cosmere.allomancy.common.effects.BrassStunEffect;
 import leaf.cosmere.allomancy.common.effects.CopperCloudEffect;
+import leaf.cosmere.allomancy.common.effects.FrenzyEffect;
+import leaf.cosmere.allomancy.common.effects.NumbEffect;
 import leaf.cosmere.allomancy.common.effects.PewterBurnEffect;
 import leaf.cosmere.common.registration.impl.CosmereEffectDeferredRegister;
 import leaf.cosmere.common.registration.impl.CosmereEffectRegistryObject;
@@ -36,5 +38,13 @@ public class AllomancyEffects
 	public static final MobEffectRegistryObject<BrassStunEffect> ALLOMANTIC_BRASS_STUN = MOB_EFFECTS.register(
 			"allomantic_brass_stun",
 			() -> new BrassStunEffect(MobEffectCategory.HARMFUL, 0));
+
+	public static final MobEffectRegistryObject<FrenzyEffect> FRENZY = MOB_EFFECTS.register(
+			"frenzy",
+			() -> new FrenzyEffect(MobEffectCategory.HARMFUL, 0xC23B2A));
+
+	public static final MobEffectRegistryObject<NumbEffect> NUMB = MOB_EFFECTS.register(
+			"numb",
+			() -> new NumbEffect(MobEffectCategory.HARMFUL, 0xB7A06A));
 
 }

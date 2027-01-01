@@ -56,5 +56,14 @@ public class ModBusEventHandler
 			event.add(entityType, AttributesRegistry.WARMTH.get());
 			event.add(entityType, AttributesRegistry.HEALING_STRENGTH.get());
 		}
+
+		// Emotional fortitude: default on every living entity (testing default = 10)
+		for (EntityType<? extends net.minecraft.world.entity.LivingEntity> type : event.getTypes())
+		{
+			if (!event.has(type, AttributesRegistry.EMOTIONAL_FORTITUDE.get()))
+			{
+				event.add(type, AttributesRegistry.EMOTIONAL_FORTITUDE.get());
+			}
+		}
 	}
 }

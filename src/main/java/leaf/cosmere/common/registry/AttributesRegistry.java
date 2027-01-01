@@ -76,4 +76,13 @@ public class AttributesRegistry
 					-99,
 					99);
 
+	// Emotional Allomancy / Hemalurgy (testing default; refinement later)
+	public static final AttributeRegistryObject<Attribute> EMOTIONAL_FORTITUDE =
+			ATTRIBUTES.register(
+					"emotional_fortitude",
+					Cosmere.MODID,
+					10,
+					0,
+					99);
+
 }

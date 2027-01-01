@@ -1,9 +1,10 @@
-{
+﻿{
   "argument.cosmere.power.invalid": "Invalid power",
   "attribute.cosmere.cognitive_concealment": "Cognitive Concealment",
   "attribute.cosmere.connection": "Connection",
   "attribute.cosmere.cosmere_fortune": "Cosmere Fortune",
   "attribute.cosmere.determination": "Determination",
+  "attribute.cosmere.emotional_fortitude": "Emotional Fortitude",
   "attribute.cosmere.healing_strength": "Healing Strength",
   "attribute.cosmere.identity": "Identity",
   "attribute.cosmere.night_vision": "Night Vision",
@@ -246,7 +247,7 @@
   "power.cosmere.toggle.inactive": "Power now inactive: %s",
   "tabs.cosmere.items": "Cosmere",
   "tooltip.cosmere.patchouli.not_installed": "Patchouli is not installed. Documentation is not available.",
-  "tooltip.item.info.control": "§7Hold §8[§eControl§8]",
-  "tooltip.item.info.shift": "§7Hold §8[§eShift§8]",
-  "tooltip.item.info.shift_control": "§7Hold §8[§eShift§8] §7and §8[§eControl§8]"
+  "tooltip.item.info.control": "Â§7Hold Â§8[Â§eControlÂ§8]",
+  "tooltip.item.info.shift": "Â§7Hold Â§8[Â§eShiftÂ§8]",
+  "tooltip.item.info.shift_control": "Â§7Hold Â§8[Â§eShiftÂ§8] Â§7and Â§8[Â§eControlÂ§8]"
 }
