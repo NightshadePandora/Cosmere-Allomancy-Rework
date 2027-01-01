@@ -28,6 +28,14 @@ import java.util.List;
 public final class EmotionalOverlayHandler {
 	private EmotionalOverlayHandler() {}
 
+	private static final java.util.Set<Integer> CLIENT_TOGGLED_ZINC = new java.util.HashSet<>();
+	private static final java.util.Set<Integer> CLIENT_TOGGLED_BRASS = new java.util.HashSet<>();
+
+	public static void toggleClientTarget(boolean riot, int entityId) {
+		java.util.Set<Integer> set = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
+		if (!set.remove(entityId)) set.add(entityId);
+	}
+
 	@SubscribeEvent
 	public static void onRenderLevel(RenderLevelStageEvent event) {
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
@@ -78,12 +86,17 @@ public final class EmotionalOverlayHandler {
 		poseStack.pushPose();
 		poseStack.translate(-cam.x, -cam.y, -cam.z);
 
+		java.util.Set<Integer> toggled = isZinc ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
+
 		// X-ray pass (through walls) - dim
 		RenderSystem.disableDepthTest();
 		VertexConsumer xray = buffer.getBuffer(RenderType.lines());
 		for (LivingEntity target : targets) {
 			AABB aabb = target.getBoundingBox().inflate(0.15D);
 			LevelRenderer.renderLineBox(poseStack, xray, aabb, r * 0.25f, g * 0.25f, b * 0.25f, 0.25f);
+			if (toggled.contains(target.getId())) {
+				LevelRenderer.renderLineBox(poseStack, xray, aabb.inflate(0.12D), r * 0.35f, g * 0.35f, b * 0.35f, 0.25f);
+			}
 		}
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, xray, player, range, r * 0.25f, g * 0.25f, b * 0.25f, 0.20f);
@@ -98,6 +111,9 @@ public final class EmotionalOverlayHandler {
 		for (LivingEntity target : targets) {
 			AABB aabb = target.getBoundingBox().inflate(0.15D);
 			LevelRenderer.renderLineBox(poseStack, visible, aabb, r, g, b, 0.95f);
+			if (toggled.contains(target.getId())) {
+				LevelRenderer.renderLineBox(poseStack, visible, aabb.inflate(0.12D), r, g, b, 0.85f);
+			}
 		}
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, visible, player, range, r, g, b, 0.85f);

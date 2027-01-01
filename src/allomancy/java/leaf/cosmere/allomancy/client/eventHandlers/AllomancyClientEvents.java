@@ -251,7 +251,8 @@ public class AllomancyClientEvents
 					id = ehr.getEntity().getId();
 				}
 				if (id != -1) {
-					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
+					leaf.cosmere.allomancy.client.EmotionalOverlayHandler.toggleClientTarget(metal == leaf.cosmere.api.Metals.MetalType.ZINC, id);
+					leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
 				}
 			});
 		}
