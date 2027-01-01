@@ -36,6 +36,23 @@ public final class EmotionalAllomancyManager {
 
 	private static final Map<Key, Entry> ENTRIES = new HashMap<>();
 	private static final Map<Key, Set<UUID>> TOGGLED = new HashMap<>();
+	private static final Map<Key, Set<MobEffect>> SELECTED_EFFECTS = new HashMap<>();
+
+	public static void toggleSelectedEffect(boolean riot, UUID casterId, MobEffect effect) {
+		Key casterKey = new Key(casterId, casterId, riot);
+		Set<MobEffect> set = SELECTED_EFFECTS.computeIfAbsent(casterKey, k -> new HashSet<>());
+		if (!set.remove(effect)) set.add(effect);
+	}
+
+	public static Set<MobEffect> getSelectedEffects(boolean riot, UUID casterId) {
+		Key casterKey = new Key(casterId, casterId, riot);
+		return SELECTED_EFFECTS.getOrDefault(casterKey, Collections.emptySet());
+	}
+
+	public static void clearSelectedEffects(boolean riot, UUID casterId) {
+		Key casterKey = new Key(casterId, casterId, riot);
+		SELECTED_EFFECTS.remove(casterKey);
+	}
 
 	public static void toggleTarget(boolean riot, ISpiritweb data, LivingEntity target) {
 		if (!(data instanceof SpiritwebCapability sw)) return;
@@ -107,6 +124,7 @@ public final class EmotionalAllomancyManager {
 			if (flaring && strength > fort) {
 				if (riot) {
 					target.addEffect(new MobEffectInstance(AllomancyEffects.FRENZY.get(), 40, 0, false, false, true));
+					applyFrenzyAggression(target, targets);
 				} else {
 					target.addEffect(new MobEffectInstance(AllomancyEffects.NUMB.get(), 40, 0, false, false, true));
 				}
@@ -115,11 +133,13 @@ public final class EmotionalAllomancyManager {
 			// snapshot current effects (copy to avoid CME)
 			List<MobEffectInstance> current = new ArrayList<>(target.getActiveEffects());
 			Set<MobEffect> currentSet = new HashSet<>();
+			Set<MobEffect> selected = getSelectedEffects(riot, casterId);
 			for (MobEffectInstance inst : current) {
 				if (inst == null) continue;
 				MobEffect effect = inst.getEffect();
 				if (effect == null) continue;
 				if (effect == AllomancyEffects.FRENZY.get() || effect == AllomancyEffects.NUMB.get()) continue;
+				if (!selected.isEmpty() && !selected.contains(effect)) continue;
 				currentSet.add(effect);
 
 				EffectState st = entry.effects.get(effect);
@@ -176,6 +196,8 @@ public final class EmotionalAllomancyManager {
 			if (target != null) revertAll(target, e.getValue());
 			it.remove();
 		}
+		TOGGLED.remove(new Key(casterId, casterId, riot));
+		SELECTED_EFFECTS.remove(new Key(casterId, casterId, riot));
 	}
 
 	private static void applyAdjustedEffect(LivingEntity target, MobEffectInstance inst, EffectState st, boolean riot, boolean flaring) {
@@ -239,5 +261,21 @@ public final class EmotionalAllomancyManager {
 			if (attr != null) return attr.getValue();
 		} catch (Throwable ignored) {}
 		return 10.0D;
+	}
+
+	private static void applyFrenzyAggression(LivingEntity target, List<LivingEntity> peers) {
+		if (!(target instanceof net.minecraft.world.entity.Mob mob)) return;
+		mob.setAggressive(true);
+		mob.setNoAi(false);
+		if (mob.getTarget() == null && peers != null && peers.size() > 1) {
+			// pick a different nearby target
+			for (LivingEntity p : peers) {
+				if (p != target && p.isAlive()) {
+					mob.setTarget(p);
+					mob.setLastHurtByMob(p);
+					break;
+				}
+			}
+		}
 	}
 }

@@ -165,16 +165,17 @@ public final class EmotionalOverlayHandler {
 	}
 
 	private static void renderCrowdCubeFaces(PoseStack poseStack, MultiBufferSource.BufferSource buffer, Player player, int range, float r, float g, float b) {
-		// Translucent faces (worldborder-like feel approximation; animated texture can be added later)
+		// Translucent animated faces (worldborder-like approximation: pulsing alpha)
 		Vec3 center = player.position();
 		AABB box = new AABB(center.x - range, center.y - range, center.z - range, center.x + range, center.y + range, center.z + range);
+		float pulse = 0.06f + 0.04f * (float)(0.5D + 0.5D * Math.sin((player.tickCount + Minecraft.getInstance().getFrameTime()) * 0.15D));
 		VertexConsumer q = buffer.getBuffer(RenderType.debugQuads());
-		drawFace(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, r, g, b, 0.08f);
-		drawFace(q, poseStack, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, 0.08f);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, r, g, b, 0.08f);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, r, g, b, 0.08f);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.minX, box.maxY, box.maxZ, r, g, b, 0.08f);
-		drawFaceVertical(q, poseStack, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, 0.08f);
+		drawFace(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, r, g, b, pulse);
+		drawFace(q, poseStack, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
+		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, r, g, b, pulse);
+		drawFaceVertical(q, poseStack, box.minX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
+		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.minX, box.maxY, box.maxZ, r, g, b, pulse);
+		drawFaceVertical(q, poseStack, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
 		buffer.endBatch(RenderType.debugQuads());
 	}
 
