@@ -379,29 +379,33 @@ public final class TinSoundPingHandler {
 	private static void renderEntityFace(GuiGraphics g, LivingEntity entity, int x, int y, int size) {
 		try {
 			// Data-driven/mod-proof: render the actual entity model front-facing.
-			// Scale and offset to show the head/front profile.
 			float oldBodyRot = entity.yBodyRot;
 			float oldYRot = entity.getYRot();
 			float oldYHeadRot = entity.yHeadRot;
 			float oldYHeadRotO = entity.yHeadRotO;
 			float oldXRot = entity.getXRot();
+			float oldXRotO = entity.xRotO;
 
-			entity.yBodyRot = 180.0F;
-			entity.setYRot(180.0F);
-			entity.yHeadRot = 180.0F;
-			entity.yHeadRotO = 180.0F;
+			entity.yBodyRot = 0.0F;
+			entity.setYRot(0.0F);
+			entity.yHeadRot = 0.0F;
+			entity.yHeadRotO = 0.0F;
 			entity.setXRot(0.0F);
+			entity.xRotO = 0.0F;
 
-			int scale = Math.max(6, size); // roughly fits in the 12x12 marker
-			// InventoryScreen.renderEntityInInventory draws feet at y; offset down so head lands in icon box.
+			int scale = 6;
+			int drawX = x + (size / 2);
+			int drawY = y + size + 5; // feet anchor
+			// mouse coords control look direction; keep centered to face forward
 			net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
-					g, x + size / 2, y + size + 6, scale, (float) (x + size / 2) - 0, (float) (y + 2) - 0, entity);
+					g, drawX, drawY, scale, (float) drawX, (float) (drawY - (scale * 2)), entity);
 
 			entity.yBodyRot = oldBodyRot;
 			entity.setYRot(oldYRot);
 			entity.yHeadRot = oldYHeadRot;
 			entity.yHeadRotO = oldYHeadRotO;
 			entity.setXRot(oldXRot);
+			entity.xRotO = oldXRotO;
 		} catch (Throwable t) {
 			// fallback to texture UV
 			try {
