@@ -86,7 +86,7 @@ public class EntityMixin
 		});
 	}
 
-	@Inject(method = "getTeamColor", at = @At("RETURN"), cancellable = true)
+	@Inject(method = {"getTeamColor", "m_19877_"}, at = @At("RETURN"), cancellable = true, require = 0)
 	private void handleTeamColor(CallbackInfoReturnable<Integer> cir)
 	{
 		Entity e = (Entity) (Object) this;
