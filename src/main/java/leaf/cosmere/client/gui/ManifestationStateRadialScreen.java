@@ -103,7 +103,33 @@ public class ManifestationStateRadialScreen extends Screen
 			apply(hovered);
 			return true;
 		}
+		if (button == 0 && hovered < 0) {
+			int cx = this.width / 2;
+			int cy = this.height / 2;
+			double dist = Math.sqrt((mouseX - cx) * (mouseX - cx) + (mouseY - cy) * (mouseY - cy));
+			if (dist <= 20 && isEmotionalMetal()) {
+				try {
+					Class<?> pktCls = Class.forName("leaf.cosmere.allomancy.common.network.packets.ToggleMarkedTargetsFlareMessage");
+					Object pkt = pktCls.getConstructor().newInstance();
+					Class<?> allo = Class.forName("leaf.cosmere.allomancy.common.Allomancy");
+					Object handler = allo.getMethod("packetHandler").invoke(null);
+					handler.getClass().getMethod("sendToServer", Object.class).invoke(handler, pkt);
+					Class<?> overlay = Class.forName("leaf.cosmere.allomancy.client.EmotionalOverlayHandler");
+					boolean cur = (boolean) overlay.getMethod("isIncludeMarkedFlare").invoke(null);
+					overlay.getMethod("setIncludeMarkedFlare", boolean.class).invoke(null, !cur);
+					Minecraft.getInstance().player.displayClientMessage(Component.literal("Include marked targets in flare: " + (!cur ? "ON" : "OFF")), true);
+				} catch (Throwable ignored) {}
+				return true;
+			}
+		}
 		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	private boolean isEmotionalMetal() {
+		net.minecraft.resources.ResourceLocation id = manifestation.getRegistryName();
+		if (id == null) return false;
+		String p = id.getPath();
+		return "zinc".equals(p) || "brass".equals(p);
 	}
 
 	@Override

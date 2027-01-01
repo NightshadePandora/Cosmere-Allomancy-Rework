@@ -33,10 +33,13 @@ public final class EmotionalOverlayHandler {
 
 	private static final Set<Integer> CLIENT_TOGGLED_ZINC = new HashSet<>();
 	private static final Set<Integer> CLIENT_TOGGLED_BRASS = new HashSet<>();
+	private static final Set<Integer> CLIENT_MARKED_ZINC = new HashSet<>();
+	private static final Set<Integer> CLIENT_MARKED_BRASS = new HashSet<>();
 	private static final Set<Integer> CURRENT_TARGETS_ZINC = new HashSet<>();
 	private static final Set<Integer> CURRENT_TARGETS_BRASS = new HashSet<>();
 	private static final Set<String> CLIENT_SELECTED_EFFECTS_ZINC = new HashSet<>();
 	private static final Set<String> CLIENT_SELECTED_EFFECTS_BRASS = new HashSet<>();
+	private static boolean includeMarkedFlare = false;
 	private static boolean zincBurning = false;
 	private static boolean brassBurning = false;
 	private static double zincRangeCached = 8;
@@ -47,12 +50,19 @@ public final class EmotionalOverlayHandler {
 		if (!set.remove(entityId)) set.add(entityId);
 	}
 
-	public static void setSyncedState(boolean riot, Set<Integer> toggled, Set<String> selectedEffects) {
+	public static void setSyncedState(boolean riot, Set<Integer> toggled, Set<String> selectedEffects, Set<Integer> marked, boolean includeMarked) {
 		Set<Integer> t = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
 		Set<String> s = riot ? CLIENT_SELECTED_EFFECTS_ZINC : CLIENT_SELECTED_EFFECTS_BRASS;
+		Set<Integer> m = riot ? CLIENT_MARKED_ZINC : CLIENT_MARKED_BRASS;
 		t.clear(); t.addAll(toggled);
 		s.clear(); s.addAll(selectedEffects);
+		m.clear(); m.addAll(marked);
+		includeMarkedFlare = includeMarked;
 	}
+
+	public static boolean isIncludeMarkedFlare() { return includeMarkedFlare; }
+	public static void setIncludeMarkedFlare(boolean v) { includeMarkedFlare = v; }
+	public static Set<Integer> getClientMarked(boolean riot) { return riot ? CLIENT_MARKED_ZINC : CLIENT_MARKED_BRASS; }
 
 	public static Set<String> getClientSelectedEffects(boolean riot) {
 		return riot ? CLIENT_SELECTED_EFFECTS_ZINC : CLIENT_SELECTED_EFFECTS_BRASS;
@@ -97,6 +107,8 @@ public final class EmotionalOverlayHandler {
 		brassBurning = false;
 		CLIENT_SELECTED_EFFECTS_ZINC.clear();
 		CLIENT_SELECTED_EFFECTS_BRASS.clear();
+		CLIENT_MARKED_ZINC.clear();
+		CLIENT_MARKED_BRASS.clear();
 	}
 
 	private static void updateTargets(Minecraft mc, Player player) {
@@ -137,8 +149,10 @@ public final class EmotionalOverlayHandler {
 
 		pruneToggled(mc, player, CLIENT_TOGGLED_ZINC, zincActive, zincRangeCached);
 		pruneToggled(mc, player, CLIENT_TOGGLED_BRASS, brassActive, brassRangeCached);
-		if (!zincActive) CLIENT_SELECTED_EFFECTS_ZINC.clear();
-		if (!brassActive) CLIENT_SELECTED_EFFECTS_BRASS.clear();
+		pruneToggled(mc, player, CLIENT_MARKED_ZINC, zincActive, zincRangeCached);
+		pruneToggled(mc, player, CLIENT_MARKED_BRASS, brassActive, brassRangeCached);
+		if (!zincActive) { CLIENT_SELECTED_EFFECTS_ZINC.clear(); CLIENT_MARKED_ZINC.clear(); }
+		if (!brassActive) { CLIENT_SELECTED_EFFECTS_BRASS.clear(); CLIENT_MARKED_BRASS.clear(); }
 	}
 
 	private static void pruneToggled(Minecraft mc, Player player, Set<Integer> set, boolean burning, double range) {
@@ -192,6 +206,8 @@ public final class EmotionalOverlayHandler {
 		// Shape indicators only. Mob outlines are mob-silhouette glowing via EntityMixin (isCurrentlyGlowing/getTeamColor).
 		RenderSystem.disableDepthTest();
 		VertexConsumer xray = buffer.getBuffer(RenderType.lines());
+		// Always show range bounding box while active (zinc redesign general)
+		renderRangeBox(poseStack, xray, player, range, r * 0.20f, g * 0.20f, b * 0.20f, 0.18f);
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, xray, player, range, r * 0.25f, g * 0.25f, b * 0.25f, 0.20f);
 		} else if (state == 1) {
@@ -200,10 +216,12 @@ public final class EmotionalOverlayHandler {
 		// Second outline for toggled targets (outer wireframe) - permanent while in range+burning
 		if (zincBurning) drawToggledOuterWireframes(mc, poseStack, xray, CLIENT_TOGGLED_ZINC, 0.66f * 0.35f, 0.83f * 0.35f, 0.94f * 0.35f, 0.35f);
 		if (brassBurning) drawToggledOuterWireframes(mc, poseStack, xray, CLIENT_TOGGLED_BRASS, 0.85f * 0.35f, 0.63f * 0.35f, 0.23f * 0.35f, 0.35f);
+		drawMarkedSymbols(mc, poseStack, xray, isZinc ? CLIENT_MARKED_ZINC : CLIENT_MARKED_BRASS, r * 0.4f, g * 0.4f, b * 0.4f, 0.35f);
 		buffer.endBatch(RenderType.lines());
 
 		RenderSystem.enableDepthTest();
 		VertexConsumer visible = buffer.getBuffer(RenderType.lines());
+		renderRangeBox(poseStack, visible, player, range, r * 0.35f, g * 0.35f, b * 0.35f, 0.25f);
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, visible, player, range, r, g, b, 0.85f);
 			renderCrowdCubeFaces(poseStack, buffer, player, range, r, g, b);
@@ -212,6 +230,7 @@ public final class EmotionalOverlayHandler {
 		}
 		if (zincBurning) drawToggledOuterWireframes(mc, poseStack, visible, CLIENT_TOGGLED_ZINC, 0.66f, 0.83f, 0.94f, 0.75f);
 		if (brassBurning) drawToggledOuterWireframes(mc, poseStack, visible, CLIENT_TOGGLED_BRASS, 0.85f, 0.63f, 0.23f, 0.75f);
+		drawMarkedSymbols(mc, poseStack, visible, isZinc ? CLIENT_MARKED_ZINC : CLIENT_MARKED_BRASS, r, g, b, 0.9f);
 		buffer.endBatch(RenderType.lines());
 
 		poseStack.popPose();
@@ -257,6 +276,41 @@ public final class EmotionalOverlayHandler {
 			line(vc, poseStack, p0, p1, r, g, b, a);
 		}
 		// circle only (no cone lines)
+	}
+
+	private static void renderRangeBox(PoseStack poseStack, VertexConsumer vc, Player player, int range, float r, float g, float b, float a) {
+		Vec3 center = player.position();
+		AABB box = new AABB(center.x - range, center.y - range, center.z - range, center.x + range, center.y + range, center.z + range);
+		LevelRenderer.renderLineBox(poseStack, vc, box, r, g, b, a);
+	}
+
+	private static void drawMarkedSymbols(Minecraft mc, PoseStack poseStack, VertexConsumer vc, Set<Integer> marked, float r, float g, float b, float a) {
+		if (mc.level == null) return;
+		for (int id : marked) {
+			var e = mc.level.getEntity(id);
+			if (e instanceof LivingEntity le && le.isAlive()) {
+				double x = le.getX();
+				double y = le.getY() + le.getBbHeight() + 0.5D;
+				double z = le.getZ();
+				drawTargetMark(poseStack, vc, x, y, z, r, g, b, a);
+			}
+		}
+	}
+
+	private static void drawTargetMark(PoseStack poseStack, VertexConsumer vc, double x, double y, double z, float r, float g, float b, float a) {
+		// Hollow circle + X (rioter-only marker)
+		int segments = 24;
+		double radius = 0.28D;
+		for (int i = 0; i < segments; i++) {
+			double a0 = (Math.PI * 2D) * i / segments;
+			double a1 = (Math.PI * 2D) * (i + 1) / segments;
+			Vec3 p0 = new Vec3(x + Math.cos(a0) * radius, y + Math.sin(a0) * radius, z);
+			Vec3 p1 = new Vec3(x + Math.cos(a1) * radius, y + Math.sin(a1) * radius, z);
+			line(vc, poseStack, p0, p1, r, g, b, a);
+		}
+		double d = radius * 0.7D;
+		line(vc, poseStack, new Vec3(x - d, y - d, z), new Vec3(x + d, y + d, z), r, g, b, a);
+		line(vc, poseStack, new Vec3(x - d, y + d, z), new Vec3(x + d, y - d, z), r, g, b, a);
 	}
 
 	private static void renderCrowdCubeLines(PoseStack poseStack, VertexConsumer vc, Player player, int range, float r, float g, float b, float a) {

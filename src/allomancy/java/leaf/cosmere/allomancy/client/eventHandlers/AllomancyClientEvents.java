@@ -91,6 +91,8 @@ public class AllomancyClientEvents
 		scheduleHudRefresh(true);
 	}
 
+	private static boolean lastAltHeldSent = false;
+
 	@SubscribeEvent
 	public static void onClientTick(TickEvent.ClientTickEvent event)
 	{
@@ -98,6 +100,11 @@ public class AllomancyClientEvents
 		if (event.phase != TickEvent.Phase.END) return;
 		handleEmotionalToggleKeys();
 		Minecraft mc = Minecraft.getInstance();
+		boolean alt = net.minecraft.client.gui.screens.Screen.hasAltDown();
+		if (alt != lastAltHeldSent && mc.player != null) {
+			lastAltHeldSent = alt;
+			leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAltHeldMessage(alt));
+		}
 		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;
 		if (dead) {
 			wasDead = true;
@@ -282,6 +289,18 @@ public class AllomancyClientEvents
 					if (manifestation == null) return;
 					double strength = manifestation.getStrength(data, false);
 					if (strength < 14) {
+						// Alt+tap while burning (<14 hold-to-use): mark toggle (will apply if released quickly)
+						if (holdNow < 8 && net.minecraft.client.gui.screens.Screen.hasAltDown() && manifestation.isActive(data)) {
+							int state = data.getState(manifestation);
+							boolean batch = state == 1 || state == 2;
+							int id = -1;
+							if (!batch) {
+								int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
+								var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
+								if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) id = ehr.getEntity().getId();
+							}
+							leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.ToggleMarkedEmotionalTargetMessage(metal, id, batch));
+						}
 						// release = deactivate
 						if (manifestation.isActive(data)) {
 							leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
@@ -289,7 +308,19 @@ public class AllomancyClientEvents
 						}
 						return;
 					}
-					// 14+: tap toggles target only when sneaking (hold opens radial). No new keybinds.
+					// 14+: Alt+tap marks. Sneak+tap toggles 14+ target (legacy). Hold opens radial.
+					if (holdNow < 8 && !openedBefore && manifestation.isActive(data) && net.minecraft.client.gui.screens.Screen.hasAltDown()) {
+						int state = data.getState(manifestation);
+						boolean batch = state == 1 || state == 2;
+						int id = -1;
+						if (!batch) {
+							int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
+							var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
+							if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) id = ehr.getEntity().getId();
+						}
+						leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.ToggleMarkedEmotionalTargetMessage(metal, id, batch));
+						return;
+					}
 					if (holdNow < 8 && !openedBefore && manifestation.isActive(data) && mc.player.isShiftKeyDown()) {
 						int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
 						var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);

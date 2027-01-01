@@ -14,11 +14,15 @@ public class SyncEmotionalStateMessage implements ICosmerePacket {
 	private final boolean riot;
 	private final List<Integer> toggledEntityIds;
 	private final List<String> selectedEffectIds;
+	private final List<Integer> markedEntityIds;
+	private final boolean includeMarkedFlare;
 
-	public SyncEmotionalStateMessage(boolean riot, List<Integer> toggledEntityIds, List<String> selectedEffectIds) {
+	public SyncEmotionalStateMessage(boolean riot, List<Integer> toggledEntityIds, List<String> selectedEffectIds, List<Integer> markedEntityIds, boolean includeMarkedFlare) {
 		this.riot = riot;
 		this.toggledEntityIds = toggledEntityIds;
 		this.selectedEffectIds = selectedEffectIds;
+		this.markedEntityIds = markedEntityIds;
+		this.includeMarkedFlare = includeMarkedFlare;
 	}
 
 	public static SyncEmotionalStateMessage decode(FriendlyByteBuf buf) {
@@ -29,7 +33,11 @@ public class SyncEmotionalStateMessage implements ICosmerePacket {
 		int m = buf.readVarInt();
 		List<String> eff = new ArrayList<>(m);
 		for (int i = 0; i < m; i++) eff.add(buf.readUtf(256));
-		return new SyncEmotionalStateMessage(riot, ids, eff);
+		int k = buf.readVarInt();
+		List<Integer> marked = new ArrayList<>(k);
+		for (int i = 0; i < k; i++) marked.add(buf.readVarInt());
+		boolean includeMarked = buf.readBoolean();
+		return new SyncEmotionalStateMessage(riot, ids, eff, marked, includeMarked);
 	}
 
 	@Override
@@ -39,6 +47,9 @@ public class SyncEmotionalStateMessage implements ICosmerePacket {
 		for (int id : toggledEntityIds) buf.writeVarInt(id);
 		buf.writeVarInt(selectedEffectIds.size());
 		for (String s : selectedEffectIds) buf.writeUtf(s);
+		buf.writeVarInt(markedEntityIds.size());
+		for (int id : markedEntityIds) buf.writeVarInt(id);
+		buf.writeBoolean(includeMarkedFlare);
 	}
 
 	@Override
@@ -47,7 +58,8 @@ public class SyncEmotionalStateMessage implements ICosmerePacket {
 		context.enqueueWork(() -> {
 			Set<Integer> toggled = new HashSet<>(toggledEntityIds);
 			Set<String> effects = new HashSet<>(selectedEffectIds);
-			EmotionalOverlayHandler.setSyncedState(riot, toggled, effects);
+			Set<Integer> marked = new HashSet<>(markedEntityIds);
+			EmotionalOverlayHandler.setSyncedState(riot, toggled, effects, marked, includeMarkedFlare);
 		});
 	}
 }

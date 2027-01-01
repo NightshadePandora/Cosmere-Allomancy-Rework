@@ -39,9 +39,10 @@ public class AllomancyZinc extends AllomancyManifestation
 
 	public static int getEmotionalRange(double strength)
 	{
+		// Zinc redesign: 12 at 0-1, +1 per 2 strength, cap 24 (no limit-breaking yet)
 		int s = (int) Math.floor(strength);
-		if (s <= 4) return 8;
-		return 8 + 2 * ((s - 1) / 4);
+		int range = 12 + (Math.max(0, s) / 2);
+		return Math.min(24, Math.max(12, range));
 	}
 
 	@Override
@@ -63,7 +64,7 @@ public class AllomancyZinc extends AllomancyManifestation
 		int state = data.getState(this);
 		int range = getRange(data);
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
-		EmotionalAllomancyManager.tick(true, data, this, targets);
+		EmotionalAllomancyManager.tickZincRedesigned(data, this, player, state, range, targets);
 	}
 
 	@Override
