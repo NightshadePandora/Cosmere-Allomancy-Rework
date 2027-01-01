@@ -19,7 +19,13 @@ import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.village.VillagerTradesEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.common.Mod;
+import leaf.cosmere.allomancy.common.registries.AllomancyEffects;
+import leaf.cosmere.common.registry.BlocksRegistry;
+import leaf.cosmere.api.Metals;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
 
@@ -59,5 +65,28 @@ public class AllomancyCommonEvents
 		// tell threads it's time to stop
 		AllomancyEntityThread.serverShutdown = true;
 		IronSteelLinesThread.stopThread(false);
+	}
+	// TEST ONLY - remove later. Standing on zinc/brass block applies riot/soothe to the player.
+	@SubscribeEvent
+	public static void onPlayerTick(TickEvent.PlayerTickEvent event)
+	{
+		if (event.phase != TickEvent.Phase.END) return;
+		Player player = event.player;
+		if (player.level().isClientSide()) return;
+		if (player.tickCount % 10 != 0) return; // light throttle
+
+		var below = player.level().getBlockState(player.blockPosition().below());
+		var zincBlock = BlocksRegistry.METAL_BLOCKS.get(Metals.MetalType.ZINC);
+		var brassBlock = BlocksRegistry.METAL_BLOCKS.get(Metals.MetalType.BRASS);
+		boolean onZinc = zincBlock != null && below.is(zincBlock.getBlock());
+		boolean onBrass = brassBlock != null && below.is(brassBlock.getBlock());
+		if (!onZinc && !onBrass) return;
+
+		if (onZinc) {
+			player.addEffect(new MobEffectInstance(AllomancyEffects.FRENZY.get(), 60, 0, false, false, true));
+		}
+		if (onBrass) {
+			player.addEffect(new MobEffectInstance(AllomancyEffects.NUMB.get(), 60, 0, false, false, true));
+		}
 	}
 }
