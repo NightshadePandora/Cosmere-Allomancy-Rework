@@ -40,7 +40,12 @@ public class ManifestationStateRadialScreen extends Screen
 		int cx = this.width / 2;
 		int cy = this.height / 2;
 		int count = Math.max(1, manifestation.getMaxState());
-		count = Math.min(count, 2); // Mist Flight disabled
+		// Mist Flight disabled for Iron/Steel only
+		net.minecraft.resources.ResourceLocation id = manifestation.getRegistryName();
+		boolean isIronSteel = id != null && ("iron".equals(id.getPath()) || "steel".equals(id.getPath()));
+		if (isIronSteel) {
+			count = Math.min(count, 2);
+		}
 
 		double angle = Math.atan2(mouseY - cy, mouseX - cx);
 		double dist = Math.sqrt((mouseX - cx) * (mouseX - cx) + (mouseY - cy) * (mouseY - cy));

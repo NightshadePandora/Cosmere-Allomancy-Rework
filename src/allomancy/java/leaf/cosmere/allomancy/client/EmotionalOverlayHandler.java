@@ -19,29 +19,74 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.List;
+import java.util.*;
 
 @Mod.EventBusSubscriber(modid = leaf.cosmere.allomancy.common.Allomancy.MODID, value = Dist.CLIENT)
 public final class EmotionalOverlayHandler {
 	private EmotionalOverlayHandler() {}
 
-	private static final java.util.Set<Integer> CLIENT_TOGGLED_ZINC = new java.util.HashSet<>();
-	private static final java.util.Set<Integer> CLIENT_TOGGLED_BRASS = new java.util.HashSet<>();
+	private static final Set<Integer> CLIENT_TOGGLED_ZINC = new HashSet<>();
+	private static final Set<Integer> CLIENT_TOGGLED_BRASS = new HashSet<>();
+	private static final Set<Integer> CURRENT_TARGETS_ZINC = new HashSet<>();
+	private static final Set<Integer> CURRENT_TARGETS_BRASS = new HashSet<>();
+	private static boolean zincBurning = false;
+	private static boolean brassBurning = false;
+	private static double zincRangeCached = 8;
+	private static double brassRangeCached = 8;
 
 	public static void toggleClientTarget(boolean riot, int entityId) {
-		java.util.Set<Integer> set = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
+		Set<Integer> set = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
 		if (!set.remove(entityId)) set.add(entityId);
 	}
 
+	/** Mob-silhouette glow (vanilla outline) for rioter only. */
+	public static boolean isEmotionallyGlowing(int entityId) {
+		if (zincBurning && (CURRENT_TARGETS_ZINC.contains(entityId) || CLIENT_TOGGLED_ZINC.contains(entityId))) return true;
+		if (brassBurning && (CURRENT_TARGETS_BRASS.contains(entityId) || CLIENT_TOGGLED_BRASS.contains(entityId))) return true;
+		return false;
+	}
+
+	public static boolean isToggledTarget(int entityId) {
+		return (zincBurning && CLIENT_TOGGLED_ZINC.contains(entityId)) || (brassBurning && CLIENT_TOGGLED_BRASS.contains(entityId));
+	}
+
+	public static int getEmotionalGlowColor(int entityId) {
+		boolean zinc = zincBurning && (CURRENT_TARGETS_ZINC.contains(entityId) || CLIENT_TOGGLED_ZINC.contains(entityId));
+		boolean brass = brassBurning && (CURRENT_TARGETS_BRASS.contains(entityId) || CLIENT_TOGGLED_BRASS.contains(entityId));
+		if (zinc && brass) return 0xC9A86A; // blended
+		if (zinc) return 0xA8D4F0; // zinc tint (pale blue-silver)
+		if (brass) return 0xD9942A; // brass tint (warm brass)
+		return -1;
+	}
+
 	@SubscribeEvent
-	public static void onRenderLevel(RenderLevelStageEvent event) {
-		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+	public static void onClientTick(TickEvent.ClientTickEvent event) {
+		if (event.phase != TickEvent.Phase.END) return;
 		Minecraft mc = Minecraft.getInstance();
 		Player player = mc.player;
-		if (player == null || mc.level == null) return;
+		if (player == null || mc.level == null) {
+			clearTargets();
+			return;
+		}
+		updateTargets(mc, player);
+	}
+
+	private static void clearTargets() {
+		CURRENT_TARGETS_ZINC.clear();
+		CURRENT_TARGETS_BRASS.clear();
+		zincBurning = false;
+		brassBurning = false;
+	}
+
+	private static void updateTargets(Minecraft mc, Player player) {
+		CURRENT_TARGETS_ZINC.clear();
+		CURRENT_TARGETS_BRASS.clear();
+		zincBurning = false;
+		brassBurning = false;
 
 		var opt = SpiritwebCapability.get(player);
 		if (opt == null || !opt.isPresent()) return;
@@ -52,78 +97,116 @@ public final class EmotionalOverlayHandler {
 		Manifestation brass = getManifestation(Metals.MetalType.BRASS);
 		boolean zincActive = zinc != null && zinc.isActive(data);
 		boolean brassActive = brass != null && brass.isActive(data);
-		if (!zincActive && !brassActive) return;
+		if (!zincActive && !brassActive) {
+			CLIENT_TOGGLED_ZINC.clear();
+			CLIENT_TOGGLED_BRASS.clear();
+			return;
+		}
+		zincBurning = zincActive;
+		brassBurning = brassActive;
+
+		if (zincActive && zinc instanceof leaf.cosmere.allomancy.common.manifestation.AllomancyManifestation zam) {
+			int zr = zam.getRange(data);
+			if (zr <= 0) zr = AllomancyZinc.getEmotionalRange(zam.getStrength(data, false));
+			zincRangeCached = zr;
+			for (LivingEntity t : EmotionalAllomancy.getTargets(player, data.getState(zinc), zr)) CURRENT_TARGETS_ZINC.add(t.getId());
+		}
+		if (brassActive && brass instanceof leaf.cosmere.allomancy.common.manifestation.AllomancyManifestation bam) {
+			int br = bam.getRange(data);
+			if (br <= 0) br = AllomancyZinc.getEmotionalRange(bam.getStrength(data, false));
+			brassRangeCached = br;
+			for (LivingEntity t : EmotionalAllomancy.getTargets(player, data.getState(brass), br)) CURRENT_TARGETS_BRASS.add(t.getId());
+		}
+
+		pruneToggled(mc, player, CLIENT_TOGGLED_ZINC, zincActive, zincRangeCached);
+		pruneToggled(mc, player, CLIENT_TOGGLED_BRASS, brassActive, brassRangeCached);
+	}
+
+	private static void pruneToggled(Minecraft mc, Player player, Set<Integer> set, boolean burning, double range) {
+		if (!burning) { set.clear(); return; }
+		set.removeIf(id -> {
+			var e = mc.level != null ? mc.level.getEntity(id) : null;
+			if (!(e instanceof LivingEntity le) || !le.isAlive()) return true;
+			return le.distanceTo(player) > range + 2.0;
+		});
+	}
+
+	@SubscribeEvent
+	public static void onRenderLevel(RenderLevelStageEvent event) {
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+		Minecraft mc = Minecraft.getInstance();
+		Player player = mc.player;
+		if (player == null || mc.level == null) return;
+		if (!zincBurning && !brassBurning) return;
+
+		var opt = SpiritwebCapability.get(player);
+		if (opt == null || !opt.isPresent()) return;
+		var data = opt.resolve().orElse(null);
+		if (data == null) return;
+
+		Manifestation zinc = getManifestation(Metals.MetalType.ZINC);
+		Manifestation brass = getManifestation(Metals.MetalType.BRASS);
 
 		Manifestation active = null;
 		Manifestation selected = data.getSelectedManifestation();
-		if (selected == zinc && zincActive) active = zinc;
-		else if (selected == brass && brassActive) active = brass;
-		else if (zincActive) active = zinc;
-		else active = brass;
+		if (selected == zinc && zincBurning) active = zinc;
+		else if (selected == brass && brassBurning) active = brass;
+		else if (zincBurning) active = zinc;
+		else if (brassBurning) active = brass;
 		if (active == null) return;
 
 		boolean isZinc = active == zinc;
 		int state = data.getState(active);
-		int range = 8;
-		if (active instanceof leaf.cosmere.allomancy.common.manifestation.AllomancyManifestation am) {
-			range = am.getRange(data);
-			if (range <= 0) {
-				// if not active by mode/range gate, still show using strength formula
-				range = AllomancyZinc.getEmotionalRange(10);
-			}
-		}
-
-		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
+		int range = (int) (isZinc ? zincRangeCached : brassRangeCached);
 
 		PoseStack poseStack = event.getPoseStack();
 		Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
 		MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
 
-		float r = isZinc ? 0.95f : 0.85f;
-		float g = isZinc ? 0.75f : 0.68f;
-		float b = isZinc ? 0.25f : 0.35f;
+		float r = isZinc ? 0.66f : 0.85f;
+		float g = isZinc ? 0.83f : 0.63f;
+		float b = isZinc ? 0.94f : 0.23f;
 
 		poseStack.pushPose();
 		poseStack.translate(-cam.x, -cam.y, -cam.z);
 
-		java.util.Set<Integer> toggled = isZinc ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
-
-		// X-ray pass (through walls) - dim
+		// Shape indicators only. Mob outlines are mob-silhouette glowing via EntityMixin (isCurrentlyGlowing/getTeamColor).
 		RenderSystem.disableDepthTest();
 		VertexConsumer xray = buffer.getBuffer(RenderType.lines());
-		for (LivingEntity target : targets) {
-			AABB aabb = target.getBoundingBox().inflate(0.15D);
-			LevelRenderer.renderLineBox(poseStack, xray, aabb, r * 0.25f, g * 0.25f, b * 0.25f, 0.25f);
-			if (toggled.contains(target.getId())) {
-				LevelRenderer.renderLineBox(poseStack, xray, aabb.inflate(0.12D), r * 0.35f, g * 0.35f, b * 0.35f, 0.25f);
-			}
-		}
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, xray, player, range, r * 0.25f, g * 0.25f, b * 0.25f, 0.20f);
 		} else if (state == 1) {
 			renderConeIndicator(poseStack, xray, player, range, r * 0.35f, g * 0.35f, b * 0.35f, 0.20f);
 		}
+		// Second outline for toggled targets (outer wireframe) - permanent while in range+burning
+		if (zincBurning) drawToggledOuterWireframes(mc, poseStack, xray, CLIENT_TOGGLED_ZINC, 0.66f * 0.35f, 0.83f * 0.35f, 0.94f * 0.35f, 0.35f);
+		if (brassBurning) drawToggledOuterWireframes(mc, poseStack, xray, CLIENT_TOGGLED_BRASS, 0.85f * 0.35f, 0.63f * 0.35f, 0.23f * 0.35f, 0.35f);
 		buffer.endBatch(RenderType.lines());
 
-		// Visible pass - bright
 		RenderSystem.enableDepthTest();
 		VertexConsumer visible = buffer.getBuffer(RenderType.lines());
-		for (LivingEntity target : targets) {
-			AABB aabb = target.getBoundingBox().inflate(0.15D);
-			LevelRenderer.renderLineBox(poseStack, visible, aabb, r, g, b, 0.95f);
-			if (toggled.contains(target.getId())) {
-				LevelRenderer.renderLineBox(poseStack, visible, aabb.inflate(0.12D), r, g, b, 0.85f);
-			}
-		}
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, visible, player, range, r, g, b, 0.85f);
 			renderCrowdCubeFaces(poseStack, buffer, player, range, r, g, b);
 		} else if (state == 1) {
 			renderConeIndicator(poseStack, visible, player, range, r, g, b, 0.35f);
 		}
+		if (zincBurning) drawToggledOuterWireframes(mc, poseStack, visible, CLIENT_TOGGLED_ZINC, 0.66f, 0.83f, 0.94f, 0.75f);
+		if (brassBurning) drawToggledOuterWireframes(mc, poseStack, visible, CLIENT_TOGGLED_BRASS, 0.85f, 0.63f, 0.23f, 0.75f);
 		buffer.endBatch(RenderType.lines());
 
 		poseStack.popPose();
+	}
+
+	private static void drawToggledOuterWireframes(Minecraft mc, PoseStack poseStack, VertexConsumer vc, Set<Integer> toggled, float r, float g, float b, float a) {
+		if (mc.level == null) return;
+		for (int id : toggled) {
+			var e = mc.level.getEntity(id);
+			if (e instanceof LivingEntity le && le.isAlive()) {
+				AABB box = le.getBoundingBox().inflate(0.35D);
+				LevelRenderer.renderLineBox(poseStack, vc, box, r, g, b, a);
+			}
+		}
 	}
 
 	private static Manifestation getManifestation(Metals.MetalType metal) {
@@ -137,12 +220,13 @@ public final class EmotionalOverlayHandler {
 	private static void renderConeIndicator(PoseStack poseStack, VertexConsumer vc, Player player, int range, float r, float g, float b, float a) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle().normalize();
-		Vec3 center = eye.add(look.scale(range * 0.7D));
+		double dist = range * 0.7D;
+		Vec3 center = eye.add(look.scale(dist));
 		Vec3 up = Math.abs(look.y) > 0.95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
 		Vec3 right = look.cross(up).normalize();
 		Vec3 up2 = right.cross(look).normalize();
-		double radius = Math.tan(Math.toRadians(30.0)) * range * 0.7D;
-		int segments = 48;
+		double radius = Math.tan(Math.toRadians(40.0)) * dist; // 40 degrees half-angle
+		int segments = 56;
 		for (int i = 0; i < segments; i++) {
 			double a0 = (Math.PI * 2D) * i / segments;
 			double a1 = (Math.PI * 2D) * (i + 1) / segments;
@@ -150,12 +234,7 @@ public final class EmotionalOverlayHandler {
 			Vec3 p1 = center.add(right.scale(Math.cos(a1) * radius)).add(up2.scale(Math.sin(a1) * radius));
 			line(vc, poseStack, p0, p1, r, g, b, a);
 		}
-		// cone lines from eye to ring edge (4 directions)
-		for (int i = 0; i < 4; i++) {
-			double a0 = (Math.PI / 2D) * i;
-			Vec3 p = center.add(right.scale(Math.cos(a0) * radius)).add(up2.scale(Math.sin(a0) * radius));
-			line(vc, poseStack, eye, p, r, g, b, a * 0.6f);
-		}
+		// circle only (no cone lines)
 	}
 
 	private static void renderCrowdCubeLines(PoseStack poseStack, VertexConsumer vc, Player player, int range, float r, float g, float b, float a) {

@@ -29,10 +29,10 @@ public final class EmotionalAllomancy
 		}
 
 		if (state == 1) {
-			// Blanket: 30 degree cone in front
+			// Blanket: 40 degree cone in front (half-angle)
 			Vec3 look = self.getLookAngle().normalize();
 			Vec3 eye = self.getEyePosition();
-			double cosLimit = Math.cos(Math.toRadians(30.0));
+			double cosLimit = Math.cos(Math.toRadians(40.0));
 			for (LivingEntity e : candidates) {
 				Vec3 to = e.position().add(0, e.getBbHeight() * 0.5, 0).subtract(eye);
 				double dist = to.length();

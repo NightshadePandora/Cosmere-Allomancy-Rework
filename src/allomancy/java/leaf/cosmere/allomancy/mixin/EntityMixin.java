@@ -4,6 +4,7 @@
 
 package leaf.cosmere.allomancy.mixin;
 
+import leaf.cosmere.allomancy.client.EmotionalOverlayHandler;
 import leaf.cosmere.allomancy.common.manifestation.AllomancyBronze;
 import leaf.cosmere.api.CosmereAPI;
 import leaf.cosmere.api.manifestation.Manifestation;
@@ -29,6 +30,12 @@ public class EntityMixin
 		final boolean isInanimateEntity = !(e instanceof LivingEntity);
 		if (isServerSide || isInanimateEntity || cir.getReturnValue())
 		{
+			return;
+		}
+
+		// Emotional allomancy: rioted/soothed targets glow for the local rioter (mob-silhouette outline).
+		if (EmotionalOverlayHandler.isEmotionallyGlowing(e.getId())) {
+			cir.setReturnValue(true);
 			return;
 		}
 
@@ -79,5 +86,16 @@ public class EntityMixin
 		});
 	}
 
-}
+	@Inject(method = "getTeamColor", at = @At("RETURN"), cancellable = true)
+	private void handleTeamColor(CallbackInfoReturnable<Integer> cir)
+	{
+		Entity e = (Entity) (Object) this;
+		if (e.level().isClientSide && e instanceof LivingEntity) {
+			int color = EmotionalOverlayHandler.getEmotionalGlowColor(e.getId());
+			if (color != -1) {
+				cir.setReturnValue(color);
+			}
+		}
+	}
 
+}
