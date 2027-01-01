@@ -27,6 +27,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
@@ -45,6 +46,8 @@ import java.util.Locale;
 public final class TinSoundPingHandler {
 	private static final List<Ping> PINGS = new ArrayList<>();
 	private static final int LIFETIME_TICKS = 40; // 2s
+	private static Matrix4f lastModelView = null;
+	private static Matrix4f lastProjection = null;
 
 	private static final class Ping {
 		final Vec3 pos;
@@ -93,6 +96,15 @@ public final class TinSoundPingHandler {
 			PINGS.add(new Ping(pos, icon, entityIcon, level.getGameTime(), color));
 			trimToCap(getMaxPings(player, tin));
 		}
+	}
+
+	@SubscribeEvent
+	public static void onRenderLevelStage(RenderLevelStageEvent event) {
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+		try {
+			lastModelView = new Matrix4f(event.getPoseStack().last().pose());
+			lastProjection = new Matrix4f(event.getProjectionMatrix());
+		} catch (Throwable ignored) {}
 	}
 
 	@SubscribeEvent
@@ -362,36 +374,33 @@ public final class TinSoundPingHandler {
 
 	private static ScreenPos worldToScreen(Vec3 worldPos, float partialTick) {
 		Minecraft mc = Minecraft.getInstance();
+		if (lastModelView == null || lastProjection == null) return null;
 		var camera = mc.gameRenderer.getMainCamera();
 		Vec3 cam = camera.getPosition();
 
-		// Camera-relative vector
-		org.joml.Vector3f rel = new org.joml.Vector3f(
-				(float) (worldPos.x - cam.x),
-				(float) (worldPos.y - cam.y),
-				(float) (worldPos.z - cam.z)
-		);
+		float rx = (float) (worldPos.x - cam.x);
+		float ry = (float) (worldPos.y - cam.y);
+		float rz = (float) (worldPos.z - cam.z);
 
-		// Rotate into view space using conjugated camera rotation
-		org.joml.Quaternionf q = new org.joml.Quaternionf(camera.rotation());
-		q.conjugate();
-		rel.rotate(q);
+		Vector4f clip = new Vector4f(rx, ry, rz, 1.0f);
+		lastModelView.transform(clip);
+		lastProjection.transform(clip);
 
-		// Vanilla view space: +X right, +Y up, -Z forward (camera looks down -Z)
-		Vector4f clip = new Vector4f(rel.x(), rel.y(), rel.z(), 1.0f);
-		Matrix4f proj = new Matrix4f(mc.gameRenderer.getProjectionMatrix((double) mc.options.fov().get().floatValue()));
-		proj.transform(clip);
 		if (Math.abs(clip.w()) < 0.0001f) return null;
+		boolean inFront = clip.w() > 0.0f;
 
 		float ndcX = clip.x() / clip.w();
 		float ndcY = clip.y() / clip.w();
-		boolean inFront = clip.z() < clip.w() && clip.w() > 0; // roughly in front
-		if (clip.w() <= 0) inFront = false;
+		// If behind camera, mirror through center for stable edge direction
+		if (!inFront) {
+			ndcX = -ndcX;
+			ndcY = -ndcY;
+		}
 
 		int sw = mc.getWindow().getGuiScaledWidth();
 		int sh = mc.getWindow().getGuiScaledHeight();
 		float sx = (ndcX * 0.5f + 0.5f) * sw;
-		float sy = (-ndcY * 0.5f + 0.5f) * sh;
+		float sy = (1.0f - (ndcY * 0.5f + 0.5f)) * sh;
 		return new ScreenPos(sx, sy, inFront);
 	}
 }
