@@ -33,7 +33,7 @@ public class EntityMixin
 			return;
 		}
 
-		// Emotional allomancy: rioted/soothed targets glow for the local rioter (mob-silhouette outline).
+		// Emotional allomancy: mob-shaped outline like glowing effect (no team-color override).
 		if (EmotionalOverlayHandler.isEmotionallyGlowing(e.getId())) {
 			cir.setReturnValue(true);
 			return;
@@ -84,18 +84,6 @@ public class EntityMixin
 				}
 			});
 		});
-	}
-
-	@Inject(method = "getTeamColor", at = @At("RETURN"), cancellable = true, require = 0)
-	private void handleTeamColor(CallbackInfoReturnable<Integer> cir)
-	{
-		Entity e = (Entity) (Object) this;
-		if (e.level().isClientSide && e instanceof LivingEntity) {
-			int color = EmotionalOverlayHandler.getEmotionalGlowColor(e.getId());
-			if (color != -1) {
-				cir.setReturnValue(color);
-			}
-		}
 	}
 
 }

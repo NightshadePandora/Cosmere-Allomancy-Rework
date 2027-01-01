@@ -1,8 +1,10 @@
 package leaf.cosmere.allomancy.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.resources.ResourceLocation;
 import leaf.cosmere.allomancy.common.manifestation.AllomancyZinc;
 import leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancy;
 import leaf.cosmere.allomancy.common.registries.AllomancyManifestations;
@@ -220,8 +222,11 @@ public final class EmotionalOverlayHandler {
 		for (int id : toggled) {
 			var e = mc.level.getEntity(id);
 			if (e instanceof LivingEntity le && le.isAlive()) {
-				AABB box = le.getBoundingBox().inflate(0.35D);
-				LevelRenderer.renderLineBox(poseStack, vc, box, r, g, b, a);
+				// Double geometric wireframe (inner + outer)
+				AABB inner = le.getBoundingBox().inflate(0.18D);
+				AABB outer = le.getBoundingBox().inflate(0.38D);
+				LevelRenderer.renderLineBox(poseStack, vc, inner, r, g, b, a);
+				LevelRenderer.renderLineBox(poseStack, vc, outer, r, g, b, a * 0.85f);
 			}
 		}
 	}
@@ -261,18 +266,57 @@ public final class EmotionalOverlayHandler {
 	}
 
 	private static void renderCrowdCubeFaces(PoseStack poseStack, MultiBufferSource.BufferSource buffer, Player player, int range, float r, float g, float b) {
-		// Animated translucent faces (worldborder-like approximation: pulsing alpha). Textured worldborder rendertype name varies by mappings; kept as safe debugQuads.
+		// Actual forcefield texture with scrolling UVs (worldborder-like), tinted zinc/brass.
 		Vec3 center = player.position();
 		AABB box = new AABB(center.x - range, center.y - range, center.z - range, center.x + range, center.y + range, center.z + range);
-		float pulse = 0.06f + 0.05f * (float)(0.5D + 0.5D * Math.sin((player.tickCount + Minecraft.getInstance().getFrameTime()) * 0.12D));
-		VertexConsumer q = buffer.getBuffer(RenderType.debugQuads());
-		drawFace(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, r, g, b, pulse);
-		drawFace(q, poseStack, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, r, g, b, pulse);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
-		drawFaceVertical(q, poseStack, box.minX, box.minY, box.minZ, box.minX, box.maxY, box.maxZ, r, g, b, pulse);
-		drawFaceVertical(q, poseStack, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);
-		buffer.endBatch(RenderType.debugQuads());
+		float time = (player.tickCount + Minecraft.getInstance().getFrameTime());
+		float scroll = (time * 0.01f) % 1.0f;
+		float alpha = 0.30f + 0.12f * (float)(0.5D + 0.5D * Math.sin(time * 0.10D));
+		float uMax = (range * 2) / 16.0f;
+		float vMax = (range * 2) / 16.0f;
+
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		RenderSystem.disableCull();
+		RenderSystem.setShader(GameRenderer::getPositionTexShader);
+		RenderSystem.setShaderTexture(0, new ResourceLocation("minecraft", "textures/misc/forcefield.png"));
+		RenderSystem.setShaderColor(r, g, b, alpha);
+
+		Tesselator tesselator = Tesselator.getInstance();
+		BufferBuilder bb = tesselator.getBuilder();
+		bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+		var mat = poseStack.last().pose();
+
+		// bottom
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.minX, box.minY, box.maxZ, scroll, uMax, vMax);
+		// top
+		facePosTex(bb, mat, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax);
+		// north
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax);
+		// south
+		facePosTex(bb, mat, box.minX, box.minY, box.maxZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax);
+		// west
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.minX, box.minY, box.maxZ, box.minX, box.maxY, box.maxZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax);
+		// east
+		facePosTex(bb, mat, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.maxX, box.maxY, box.minZ, scroll, uMax, vMax);
+
+		tesselator.end();
+
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+		RenderSystem.enableCull();
+		RenderSystem.disableBlend();
+	}
+
+	private static void facePosTex(BufferBuilder bb, org.joml.Matrix4f mat,
+	                               double x1, double y1, double z1,
+	                               double x2, double y2, double z2,
+	                               double x3, double y3, double z3,
+	                               double x4, double y4, double z4,
+	                               float scroll, float uMax, float vMax) {
+		bb.vertex(mat, (float) x1, (float) y1, (float) z1).uv(scroll, scroll).endVertex();
+		bb.vertex(mat, (float) x2, (float) y2, (float) z2).uv(scroll + uMax, scroll).endVertex();
+		bb.vertex(mat, (float) x3, (float) y3, (float) z3).uv(scroll + uMax, scroll + vMax).endVertex();
+		bb.vertex(mat, (float) x4, (float) y4, (float) z4).uv(scroll, scroll + vMax).endVertex();
 	}
 
 	private static void drawFace(VertexConsumer vc, PoseStack poseStack, double x1, double y, double z1, double x2, double y2, double z2, float r, float g, float b, float a) {
