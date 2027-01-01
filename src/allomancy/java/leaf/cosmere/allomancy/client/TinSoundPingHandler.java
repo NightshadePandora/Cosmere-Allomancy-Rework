@@ -87,7 +87,7 @@ public final class TinSoundPingHandler {
 		if (distSqr > range * range) return;
 
 		Entity source = findSourceEntity(level, pos, sound);
-		ItemStack icon = source != null ? ItemStack.EMPTY : iconForSound(sound);
+		ItemStack icon = source != null ? ItemStack.EMPTY : iconForSound(sound, level, pos);
 		Entity entityIcon = source instanceof LivingEntity ? source : null;
 		if (entityIcon == null && icon.isEmpty()) icon = new ItemStack(Items.ECHO_SHARD);
 
@@ -310,8 +310,20 @@ public final class TinSoundPingHandler {
 		return entities.get(0);
 	}
 
-	private static ItemStack iconForSound(SoundInstance sound) {
+	private static ItemStack iconForSound(SoundInstance sound, ClientLevel level, Vec3 pos) {
 		String path = sound.getLocation() != null ? sound.getLocation().getPath().toLowerCase(Locale.ROOT) : "";
+
+		// For block-related sounds, prefer the actual block at the sound position.
+		SoundSource src = sound.getSource();
+		boolean isStep = path.contains("footstep") || path.contains("step") || path.contains("walk") || path.contains("run");
+		boolean blockSound = src == SoundSource.BLOCKS || path.contains("block.") || path.contains("break") || path.contains("place")
+				|| path.contains("chest") || path.contains("door") || path.contains("button") || path.contains("lever") || path.contains("anvil")
+				|| path.contains("bell") || path.contains("note_block") || path.contains("barrel") || path.contains("trapdoor") || path.contains("grindstone");
+		if (blockSound && !isStep) {
+			ItemStack blockStack = blockItemAt(level, pos);
+			if (!blockStack.isEmpty()) return blockStack;
+		}
+
 		if (path.contains("explode") || path.contains("explosion") || path.contains("tnt")) return new ItemStack(Items.TNT);
 		if (path.contains("arrow") || path.contains("bow") || path.contains("crossbow")) return new ItemStack(Items.ARROW);
 		if (path.contains("trident")) return new ItemStack(Items.TRIDENT);
@@ -328,11 +340,25 @@ public final class TinSoundPingHandler {
 		if (path.contains("firework")) return new ItemStack(Items.FIREWORK_ROCKET);
 		if (path.contains("lightning") || path.contains("thunder")) return new ItemStack(Items.LIGHTNING_ROD);
 		if (path.contains("break") || path.contains("place") || path.contains("hit")) return new ItemStack(Items.IRON_PICKAXE);
-		SoundSource src = sound.getSource();
 		if (src == SoundSource.HOSTILE) return new ItemStack(Items.IRON_SWORD);
 		if (src == SoundSource.PLAYERS) return new ItemStack(Items.PLAYER_HEAD);
 		if (src == SoundSource.BLOCKS) return new ItemStack(Items.BRICKS);
 		return new ItemStack(Items.ECHO_SHARD);
+	}
+
+	private static ItemStack blockItemAt(ClientLevel level, Vec3 pos) {
+		try {
+			net.minecraft.core.BlockPos bp = net.minecraft.core.BlockPos.containing(pos.x, pos.y, pos.z);
+			// try exact, above, below (step sounds can report slightly offset)
+			net.minecraft.core.BlockPos[] candidates = new net.minecraft.core.BlockPos[] { bp, bp.below(), bp.above() };
+			for (net.minecraft.core.BlockPos p : candidates) {
+				var state = level.getBlockState(p);
+				if (state == null || state.isAir()) continue;
+				ItemStack stack = state.getBlock().asItem() != null ? new ItemStack(state.getBlock().asItem()) : ItemStack.EMPTY;
+				if (!stack.isEmpty()) return stack;
+			}
+		} catch (Throwable ignored) {}
+		return ItemStack.EMPTY;
 	}
 
 	private static int colorForSound(SoundInstance sound, Entity source) {
@@ -391,11 +417,6 @@ public final class TinSoundPingHandler {
 
 		float ndcX = clip.x() / clip.w();
 		float ndcY = clip.y() / clip.w();
-		// If behind camera, mirror through center for stable edge direction
-		if (!inFront) {
-			ndcX = -ndcX;
-			ndcY = -ndcY;
-		}
 
 		int sw = mc.getWindow().getGuiScaledWidth();
 		int sh = mc.getWindow().getGuiScaledHeight();
