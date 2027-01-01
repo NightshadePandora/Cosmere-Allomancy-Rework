@@ -96,6 +96,7 @@ public class AllomancyClientEvents
 	{
 		TinVisionHandler.onClientTick(event);
 		if (event.phase != TickEvent.Phase.END) return;
+		handleEmotionalToggleKeys();
 		Minecraft mc = Minecraft.getInstance();
 		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;
 		if (dead) {
@@ -227,5 +228,32 @@ public class AllomancyClientEvents
 			Object v = f.get(null);
 			if (v instanceof int[] arr) Arrays.fill(arr, 0);
 		} catch (Throwable ignored) {}
+	}
+
+	private static void handleEmotionalToggleKeys() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.level == null) return;
+		handleEmotionalToggleForMetal(mc, leaf.cosmere.api.Metals.MetalType.ZINC, leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_RIOT);
+		handleEmotionalToggleForMetal(mc, leaf.cosmere.api.Metals.MetalType.BRASS, leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_SOOTHE);
+	}
+
+	private static void handleEmotionalToggleForMetal(Minecraft mc, leaf.cosmere.api.Metals.MetalType metal, net.minecraft.client.KeyMapping key) {
+		while (key.consumeClick()) {
+			leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
+				var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
+				if (manifestation == null || !manifestation.isActive(data)) return;
+				double strength = manifestation.getStrength(data, false);
+				if (strength < 14) return;
+				int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
+				var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
+				int id = -1;
+				if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) {
+					id = ehr.getEntity().getId();
+				}
+				if (id != -1) {
+					Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
+				}
+			});
+		}
 	}
 }

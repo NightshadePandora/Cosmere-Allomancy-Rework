@@ -35,6 +35,31 @@ public final class EmotionalAllomancyManager {
 	}
 
 	private static final Map<Key, Entry> ENTRIES = new HashMap<>();
+	private static final Map<Key, Set<UUID>> TOGGLED = new HashMap<>();
+
+	public static void toggleTarget(boolean riot, ISpiritweb data, LivingEntity target) {
+		if (!(data instanceof SpiritwebCapability sw)) return;
+		if (target == null || !target.isAlive()) return;
+		UUID casterId = sw.getLiving().getUUID();
+		Key key = new Key(casterId, target.getUUID(), riot);
+		// store toggled by caster-mode key in a caster bucket
+		Key casterKey = new Key(casterId, casterId, riot);
+		Set<UUID> set = TOGGLED.computeIfAbsent(casterKey, k -> new HashSet<>());
+		if (!set.remove(target.getUUID())) {
+			set.add(target.getUUID());
+		}
+	}
+
+	public static boolean isToggled(boolean riot, UUID casterId, UUID targetId) {
+		Key casterKey = new Key(casterId, casterId, riot);
+		Set<UUID> set = TOGGLED.get(casterKey);
+		return set != null && set.contains(targetId);
+	}
+
+	public static Set<UUID> getToggled(boolean riot, UUID casterId) {
+		Key casterKey = new Key(casterId, casterId, riot);
+		return TOGGLED.getOrDefault(casterKey, Collections.emptySet());
+	}
 
 	public static void tick(boolean riot, ISpiritweb data, Manifestation manifestation, List<LivingEntity> targets) {
 		if (!(data instanceof SpiritwebCapability sw)) return;
@@ -47,6 +72,28 @@ public final class EmotionalAllomancyManager {
 		int delta = riot ? (flaring ? 2 : 1) : (flaring ? -2 : -1);
 
 		Set<Key> seenThisTick = new HashSet<>();
+
+		// include toggled targets that are still in range
+		int range = riot ? ((AllomancyManifestation) manifestation).getRange(data) : ((AllomancyManifestation) manifestation).getRange(data);
+		Set<UUID> toggled = getToggled(riot, casterId);
+		if (!toggled.isEmpty()) {
+			for (UUID tid : new ArrayList<>(toggled)) {
+				var e = level.getEntity(tid);
+				if (e instanceof LivingEntity le && le.isAlive() && le.distanceTo(caster) <= range + 1.0) {
+					boolean exists = false;
+					for (LivingEntity t : targets) if (t.getUUID().equals(tid)) { exists = true; break; }
+					if (!exists) targets = new ArrayList<>(targets); // ensure mutable
+					if (!exists) targets.add(le);
+				} else if (e == null || (e instanceof LivingEntity le2 && (!le2.isAlive() || le2.distanceTo(caster) > range + 2.0))) {
+					// keep? remove if dead or far out of range
+					if (e == null || !e.isAlive()) {
+						Key casterKey = new Key(casterId, casterId, riot);
+						Set<UUID> set = TOGGLED.get(casterKey);
+						if (set != null) set.remove(tid);
+					}
+				}
+			}
+		}
 
 		for (LivingEntity target : targets) {
 			if (target == null || !target.isAlive()) continue;
