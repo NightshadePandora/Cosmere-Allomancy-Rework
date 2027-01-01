@@ -250,33 +250,53 @@ public class AllomancyClientEvents
 		boolean down = key.isDown();
 		int hold = riot ? riotHoldTicks : sootheHoldTicks;
 		boolean opened = riot ? riotRadialOpened : sootheRadialOpened;
+		final boolean openedBefore = opened;
 		if (down) {
 			hold++;
-			if (!opened && hold >= 8) {
-				leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
-					var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
-					if (manifestation == null || !manifestation.isActive(data)) return;
-					double strength = manifestation.getStrength(data, false);
-					if (strength < 14) return;
+			final int holdNow = hold;
+			leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
+				var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
+				if (manifestation == null) return;
+				double strength = manifestation.getStrength(data, false);
+				if (strength < 14) {
+					// <14: hold-to-use (active while held)
+					if (!manifestation.isActive(data)) {
+						leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
+						leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.ChangeManifestationModeMessage(manifestation, (-manifestation.getMode(data)) + 1));
+					}
+					return;
+				}
+				if (!manifestation.isActive(data)) return;
+				if (!openedBefore && holdNow >= 8) {
 					boolean zincActive = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(leaf.cosmere.api.Metals.MetalType.ZINC).get().isActive(data);
 					boolean brassActive = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(leaf.cosmere.api.Metals.MetalType.BRASS).get().isActive(data);
 					mc.setScreen(new leaf.cosmere.allomancy.client.gui.EmotionalEffectRadialScreen(zincActive, brassActive));
-				});
-				opened = mc.screen instanceof leaf.cosmere.allomancy.client.gui.EmotionalEffectRadialScreen;
-			}
+				}
+			});
+			opened = openedBefore || mc.screen instanceof leaf.cosmere.allomancy.client.gui.EmotionalEffectRadialScreen;
 		} else {
-			if (hold > 0 && hold < 8 && !opened) {
+			if (hold > 0) {
+				final int holdNow = hold;
 				leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
 					var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
-					if (manifestation == null || !manifestation.isActive(data)) return;
+					if (manifestation == null) return;
 					double strength = manifestation.getStrength(data, false);
-					if (strength < 14) return;
-					int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
-					var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
-					if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) {
-						int id = ehr.getEntity().getId();
-						leaf.cosmere.allomancy.client.EmotionalOverlayHandler.toggleClientTarget(riot, id);
-						leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
+					if (strength < 14) {
+						// release = deactivate
+						if (manifestation.isActive(data)) {
+							leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
+							leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.ChangeManifestationModeMessage(manifestation, -manifestation.getMode(data)));
+						}
+						return;
+					}
+					if (holdNow < 8 && !openedBefore && manifestation.isActive(data)) {
+						int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
+						var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
+						if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) {
+							int id = ehr.getEntity().getId();
+							leaf.cosmere.allomancy.client.EmotionalOverlayHandler.toggleClientTarget(riot, id);
+							leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
+						}
 					}
 				});
 			}

@@ -182,6 +182,35 @@ public class ClientForgeEvents
 
 			for (Activator activator : Keybindings.activators)
 			{
+				boolean isHoldAllomancyEmotional = false;
+				if (activator.getCategory().equals("allomancy")) {
+					String path = activator.getManifestation().getRegistryName() != null ? activator.getManifestation().getRegistryName().getPath() : "";
+					if ("zinc".equals(path) || "brass".equals(path)) {
+						// <14 strength: hold-to-use. >=14: keep toggle (used with tap/hold target/radial features)
+						double str = activator.getManifestation().getStrength(spiritweb, false);
+						if (str < 14) {
+							isHoldAllomancyEmotional = true;
+							boolean held = activator.getKeyMapping().isDown();
+							boolean active = activator.getManifestation().isActive(spiritweb);
+							if (held && !active) {
+								Manifestation manifestation = activator.getManifestation();
+								Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
+								selected = manifestation;
+								Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, (-selected.getMode(spiritweb)) + 1));
+							} else if (!held && active) {
+								Manifestation manifestation = activator.getManifestation();
+								Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
+								selected = manifestation;
+								Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, -selected.getMode(spiritweb)));
+							}
+						}
+					}
+				}
+				if (isHoldAllomancyEmotional) {
+					// consume clicks to avoid toggle spam
+					while (activator.getKeyMapping().consumeClick()) {}
+					continue;
+				}
 				if (activator.getKeyMapping().consumeClick())
 				{
 					Manifestation manifestation = activator.getManifestation();
