@@ -56,8 +56,14 @@ public final class EmotionalOverlayHandler {
 
 		boolean isZinc = active == zinc;
 		int state = data.getState(active);
-		double strength = 10; // TODO use actual allomantic strength
-		int range = AllomancyZinc.getEmotionalRange(strength);
+		int range = 8;
+		if (active instanceof leaf.cosmere.allomancy.common.manifestation.AllomancyManifestation am) {
+			range = am.getRange(data);
+			if (range <= 0) {
+				// if not active by mode/range gate, still show using strength formula
+				range = AllomancyZinc.getEmotionalRange(10);
+			}
+		}
 
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
 

@@ -51,18 +51,15 @@ public class AllomancyBrass extends AllomancyManifestation
 		int state = data.getState(this);
 		int range = getRange(data);
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
-
-		// Slice 2: targeting only. Slice 3: apply soothing (status effect reduction / numb).
-		for (LivingEntity e : targets) {
-			if (e instanceof Mob mob) {
-				mob.setNoAi(false);
-			}
-		}
+		EmotionalAllomancyManager.tick(false, data, this, targets);
 	}
 
 	@Override
 	public void onModeChange(ISpiritweb data, int lastMode)
 	{
 		super.onModeChange(data, lastMode);
+		if (!isActive(data)) {
+			EmotionalAllomancyManager.clearCaster(false, data);
+		}
 	}
 }

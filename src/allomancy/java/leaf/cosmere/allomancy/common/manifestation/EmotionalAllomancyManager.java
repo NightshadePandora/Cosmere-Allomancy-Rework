@@ -1,0 +1,196 @@
+package leaf.cosmere.allomancy.common.manifestation;
+
+import leaf.cosmere.allomancy.common.registries.AllomancyEffects;
+import leaf.cosmere.api.manifestation.Manifestation;
+import leaf.cosmere.api.spiritweb.ISpiritweb;
+import leaf.cosmere.common.cap.entity.SpiritwebCapability;
+import leaf.cosmere.common.registry.AttributesRegistry;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
+
+import java.util.*;
+
+public final class EmotionalAllomancyManager {
+	private EmotionalAllomancyManager() {}
+
+	private static final class Key {
+		final UUID caster;
+		final UUID target;
+		final boolean riot; // true=zinc, false=brass
+		Key(UUID c, UUID t, boolean r) { caster = c; target = t; riot = r; }
+		@Override public boolean equals(Object o){ if(!(o instanceof Key k)) return false; return riot==k.riot && caster.equals(k.caster) && target.equals(k.target); }
+		@Override public int hashCode(){ return Objects.hash(caster,target,riot); }
+	}
+
+	private static final class EffectState {
+		int originalAmp;
+		int appliedDelta; // +1/+2 for riot, -1/-2 for soothe
+		int lastSeenDuration;
+	}
+	private static final class Entry {
+		int lastTick;
+		final Map<MobEffect, EffectState> effects = new HashMap<>();
+	}
+
+	private static final Map<Key, Entry> ENTRIES = new HashMap<>();
+
+	public static void tick(boolean riot, ISpiritweb data, Manifestation manifestation, List<LivingEntity> targets) {
+		if (!(data instanceof SpiritwebCapability sw)) return;
+		if (!(sw.getLiving().level() instanceof ServerLevel level)) return;
+		LivingEntity caster = sw.getLiving();
+		UUID casterId = caster.getUUID();
+		int nowTick = caster.tickCount;
+		boolean flaring = Math.abs(manifestation.getMode(data)) > 1;
+		double strength = ((AllomancyManifestation) manifestation).getStrength(data, false);
+		int delta = riot ? (flaring ? 2 : 1) : (flaring ? -2 : -1);
+
+		Set<Key> seenThisTick = new HashSet<>();
+
+		for (LivingEntity target : targets) {
+			if (target == null || !target.isAlive()) continue;
+			Key key = new Key(casterId, target.getUUID(), riot);
+			seenThisTick.add(key);
+			Entry entry = ENTRIES.computeIfAbsent(key, k -> new Entry());
+			entry.lastTick = nowTick;
+
+			// apply emotional fortitude-gated effects
+			double fort = getFortitude(target);
+			if (flaring && strength > fort) {
+				if (riot) {
+					target.addEffect(new MobEffectInstance(AllomancyEffects.FRENZY.get(), 40, 0, false, false, true));
+				} else {
+					target.addEffect(new MobEffectInstance(AllomancyEffects.NUMB.get(), 40, 0, false, false, true));
+				}
+			}
+
+			// snapshot current effects (copy to avoid CME)
+			List<MobEffectInstance> current = new ArrayList<>(target.getActiveEffects());
+			Set<MobEffect> currentSet = new HashSet<>();
+			for (MobEffectInstance inst : current) {
+				if (inst == null) continue;
+				MobEffect effect = inst.getEffect();
+				if (effect == null) continue;
+				if (effect == AllomancyEffects.FRENZY.get() || effect == AllomancyEffects.NUMB.get()) continue;
+				currentSet.add(effect);
+
+				EffectState st = entry.effects.get(effect);
+				if (st == null) {
+					st = new EffectState();
+					st.originalAmp = inst.getAmplifier();
+					st.appliedDelta = delta;
+					st.lastSeenDuration = inst.getDuration();
+					entry.effects.put(effect, st);
+				} else {
+					st.appliedDelta = delta; // update if burn/flare changed
+					st.lastSeenDuration = inst.getDuration();
+				}
+
+				applyAdjustedEffect(target, inst, st, riot, flaring);
+			}
+
+			// revert effects no longer present
+			Iterator<Map.Entry<MobEffect, EffectState>> it = entry.effects.entrySet().iterator();
+			while (it.hasNext()) {
+				var e = it.next();
+				if (!currentSet.contains(e.getKey())) {
+					// effect ended naturally; nothing to revert
+					it.remove();
+				}
+			}
+		}
+
+		// cleanup stale entries for this caster/mode
+		Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator();
+		while (it.hasNext()) {
+			var e = it.next();
+			Key k = e.getKey();
+			if (!k.caster.equals(casterId) || k.riot != riot) continue;
+			Entry entry = e.getValue();
+			if (seenThisTick.contains(k) && nowTick - entry.lastTick <= 2) continue;
+			// target left range / no longer affected: revert
+			LivingEntity target = level.getEntity(k.target) instanceof LivingEntity le ? le : null;
+			if (target != null) revertAll(target, entry);
+			it.remove();
+		}
+	}
+
+	public static void clearCaster(boolean riot, ISpiritweb data) {
+		if (!(data instanceof SpiritwebCapability sw)) return;
+		if (!(sw.getLiving().level() instanceof ServerLevel level)) return;
+		UUID casterId = sw.getLiving().getUUID();
+		Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator();
+		while (it.hasNext()) {
+			var e = it.next();
+			Key k = e.getKey();
+			if (!k.caster.equals(casterId) || k.riot != riot) continue;
+			LivingEntity target = level.getEntity(k.target) instanceof LivingEntity le ? le : null;
+			if (target != null) revertAll(target, e.getValue());
+			it.remove();
+		}
+	}
+
+	private static void applyAdjustedEffect(LivingEntity target, MobEffectInstance inst, EffectState st, boolean riot, boolean flaring) {
+		MobEffect effect = inst.getEffect();
+		int baseAmp = st.originalAmp;
+		if (riot) {
+			int desired = baseAmp + st.appliedDelta;
+			if (inst.getAmplifier() != desired) {
+				target.removeEffect(effect);
+				target.addEffect(copyWith(inst, desired, inst.getDuration()));
+			}
+		} else {
+			// soothe
+			int reduced = baseAmp + st.appliedDelta; // delta negative
+			if (baseAmp <= 0 && reduced < 0) {
+				// quicken remaining duration instead
+				int drain = flaring ? 3 : 2;
+				int newDur = Math.max(1, inst.getDuration() - (drain - 1));
+				if (newDur <= 1) {
+					target.removeEffect(effect);
+				} else if (newDur != inst.getDuration()) {
+					target.removeEffect(effect);
+					target.addEffect(copyWith(inst, 0, newDur));
+				}
+			} else {
+				int desired = Math.max(0, reduced);
+				if (inst.getAmplifier() != desired) {
+					target.removeEffect(effect);
+					target.addEffect(copyWith(inst, desired, inst.getDuration()));
+				}
+			}
+		}
+	}
+
+	private static void revertAll(LivingEntity target, Entry entry) {
+		for (var e : entry.effects.entrySet()) {
+			MobEffect effect = e.getKey();
+			EffectState st = e.getValue();
+			MobEffectInstance cur = target.getEffect(effect);
+			if (cur == null) continue;
+			// only revert if it still looks like our modified value
+			int expected = st.originalAmp + st.appliedDelta;
+			if (st.appliedDelta < 0) expected = Math.max(0, expected);
+			if (cur.getAmplifier() == expected || (st.appliedDelta < 0 && st.originalAmp <= 0)) {
+				target.removeEffect(effect);
+				// restore original (if original amp was valid)
+				if (st.originalAmp >= 0) {
+					target.addEffect(copyWith(cur, st.originalAmp, cur.getDuration()));
+				}
+			}
+		}
+	}
+
+	private static MobEffectInstance copyWith(MobEffectInstance src, int amp, int duration) {
+		return new MobEffectInstance(src.getEffect(), duration, amp, src.isAmbient(), src.isVisible(), src.showIcon());
+	}
+
+	private static double getFortitude(LivingEntity target) {
+		try {
+			var attr = target.getAttribute(AttributesRegistry.EMOTIONAL_FORTITUDE.get());
+			if (attr != null) return attr.getValue();
+		} catch (Throwable ignored) {}
+		return 10.0D;
+	}
+}

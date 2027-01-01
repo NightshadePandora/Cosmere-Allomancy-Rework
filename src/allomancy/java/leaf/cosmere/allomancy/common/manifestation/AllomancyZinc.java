@@ -57,26 +57,21 @@ public class AllomancyZinc extends AllomancyManifestation
 		// Client visuals handled by EmotionalOverlayHandler.
 		if (data.getLiving().level().isClientSide()) return;
 		if (!(data.getLiving() instanceof Player player)) {
-			// mobs-as-casters not supported for now
 			return;
 		}
 
 		int state = data.getState(this);
 		int range = getRange(data);
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
-
-		// Slice 2: targeting only. Slice 3: apply rioting (status effect amplification / frenzy).
-		for (LivingEntity e : targets) {
-			if (e instanceof Mob mob) {
-				mob.setNoAi(false);
-			}
-		}
+		EmotionalAllomancyManager.tick(true, data, this, targets);
 	}
 
 	@Override
 	public void onModeChange(ISpiritweb data, int lastMode)
 	{
-		// Slice 3 will handle revert/cleanup when burning stops.
 		super.onModeChange(data, lastMode);
+		if (!isActive(data)) {
+			EmotionalAllomancyManager.clearCaster(true, data);
+		}
 	}
 }
