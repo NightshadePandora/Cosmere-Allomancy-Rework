@@ -189,19 +189,22 @@ public class ClientForgeEvents
 						// <14 strength: hold-to-use. >=14: keep toggle (used with tap/hold target/radial features)
 						double str = activator.getManifestation().getStrength(spiritweb, false);
 						if (str < 14) {
-							isHoldAllomancyEmotional = true;
-							boolean held = activator.getKeyMapping().isDown();
-							boolean active = activator.getManifestation().isActive(spiritweb);
-							if (held && !active) {
-								Manifestation manifestation = activator.getManifestation();
-								Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
-								selected = manifestation;
-								Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, (-selected.getMode(spiritweb)) + 1));
-							} else if (!held && active) {
-								Manifestation manifestation = activator.getManifestation();
-								Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
-								selected = manifestation;
-								Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, -selected.getMode(spiritweb)));
+							// Only enforce hold-to-use for this specific key if it is bound; otherwise Riot/Soothe key handler owns it.
+							if (!activator.getKeyMapping().isUnbound()) {
+								isHoldAllomancyEmotional = true;
+								boolean held = activator.getKeyMapping().isDown();
+								boolean active = activator.getManifestation().isActive(spiritweb);
+								if (held && !active) {
+									Manifestation manifestation = activator.getManifestation();
+									Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
+									selected = manifestation;
+									Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, (-selected.getMode(spiritweb)) + 1));
+								} else if (!held && active) {
+									Manifestation manifestation = activator.getManifestation();
+									Cosmere.packetHandler().sendToServer(new SetSelectedManifestationMessage(manifestation));
+									selected = manifestation;
+									Cosmere.packetHandler().sendToServer(new ChangeManifestationModeMessage(selected, -selected.getMode(spiritweb)));
+								}
 							}
 						}
 					}
