@@ -31,6 +31,36 @@ public class AllomancyZinc extends AllomancyManifestation
 		super(metalType);
 	}
 
+	@Override
+	public int getMaxState()
+	{
+		return 3; // 0=Single, 1=Blanket, 2=Crowd
+	}
+
+	@Override
+	public String getStateName(int state)
+	{
+		return switch (state) {
+			case 1 -> "Blanket";
+			case 2 -> "Crowd";
+			default -> "Single";
+		};
+	}
+
+	public static int getEmotionalRange(double strength)
+	{
+		int s = (int) Math.floor(strength);
+		if (s <= 4) return 8;
+		return 8 + 2 * ((s - 1) / 4);
+	}
+
+	@Override
+	public int getRange(ISpiritweb data)
+	{
+		if (!isActive(data)) return 0;
+		return getEmotionalRange(getStrength(data, false));
+	}
+
 	//Inflames Emotions
 	//make hostiles target you but also make non-hostiles target hostiles?
 	@Override

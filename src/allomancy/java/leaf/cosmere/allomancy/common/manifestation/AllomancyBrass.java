@@ -32,6 +32,29 @@ public class AllomancyBrass extends AllomancyManifestation
 		super(metalType);
 	}
 
+	@Override
+	public int getMaxState()
+	{
+		return 3; // 0=Single, 1=Blanket, 2=Crowd
+	}
+
+	@Override
+	public String getStateName(int state)
+	{
+		return switch (state) {
+			case 1 -> "Blanket";
+			case 2 -> "Crowd";
+			default -> "Single";
+		};
+	}
+
+	@Override
+	public int getRange(ISpiritweb data)
+	{
+		if (!isActive(data)) return 0;
+		return AllomancyZinc.getEmotionalRange(getStrength(data, false));
+	}
+
 	//Dampens Emotions
 	@Override
 	public void applyEffectTick(ISpiritweb data)

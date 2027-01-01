@@ -81,7 +81,10 @@ public class ClientForgeEvents
 					}
 					int next = spiritweb.getState(selected) + 1;
 					if (next >= selected.getMaxState()) next = 0;
-					if (next == 2) next = 0; // mist flight disabled/gated
+					// Mist Flight disabled/gated for Iron/Steel only
+					net.minecraft.resources.ResourceLocation id = selected.getRegistryName();
+					boolean isIronSteel = id != null && ("iron".equals(id.getPath()) || "steel".equals(id.getPath()));
+					if (isIronSteel && next == 2) next = 0;
 					Cosmere.packetHandler().sendToServer(new ChangeManifestationStateMessage(selected, next));
 					spiritweb.setState(selected, next);
 					player.displayClientMessage(Component.literal(selected.getStateName(next)), true);
