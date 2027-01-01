@@ -378,26 +378,47 @@ public final class TinSoundPingHandler {
 
 	private static void renderEntityFace(GuiGraphics g, LivingEntity entity, int x, int y, int size) {
 		try {
-			var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-			var renderer = dispatcher.getRenderer(entity);
-			ResourceLocation tex = renderer.getTextureLocation(entity);
-			if (tex == null) return;
+			// Data-driven/mod-proof: render the actual entity model front-facing.
+			// Scale and offset to show the head/front profile.
+			float oldBodyRot = entity.yBodyRot;
+			float oldYRot = entity.getYRot();
+			float oldYHeadRot = entity.yHeadRot;
+			float oldYHeadRotO = entity.yHeadRotO;
+			float oldXRot = entity.getXRot();
 
-			// Bind texture so we can read its actual size (data-driven; avoids wrong UVs on 64x32 etc.)
-			Minecraft.getInstance().getTextureManager().bindForSetup(tex);
-			int tw = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
-			int th = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
-			if (tw <= 0) tw = 64;
-			if (th <= 0) th = 64;
+			entity.yBodyRot = 180.0F;
+			entity.setYRot(180.0F);
+			entity.yHeadRot = 180.0F;
+			entity.yHeadRotO = 180.0F;
+			entity.setXRot(0.0F);
 
-			RenderSystem.enableBlend();
-			// Front face (head)
-			g.blit(tex, x, y, size, size, 8.0F, 8.0F, 8, 8, tw, th);
-			// Overlay/hat layer (second head layer)
-			g.blit(tex, x, y, size, size, 40.0F, 8.0F, 8, 8, tw, th);
-			RenderSystem.disableBlend();
+			int scale = Math.max(6, size); // roughly fits in the 12x12 marker
+			// InventoryScreen.renderEntityInInventory draws feet at y; offset down so head lands in icon box.
+			net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
+					g, x + size / 2, y + size + 6, scale, (float) (x + size / 2) - 0, (float) (y + 2) - 0, entity);
+
+			entity.yBodyRot = oldBodyRot;
+			entity.setYRot(oldYRot);
+			entity.yHeadRot = oldYHeadRot;
+			entity.yHeadRotO = oldYHeadRotO;
+			entity.setXRot(oldXRot);
 		} catch (Throwable t) {
-			// fallback: do nothing
+			// fallback to texture UV
+			try {
+				var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+				var renderer = dispatcher.getRenderer(entity);
+				ResourceLocation tex = renderer.getTextureLocation(entity);
+				if (tex == null) return;
+				Minecraft.getInstance().getTextureManager().bindForSetup(tex);
+				int tw = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+				int th = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+				if (tw <= 0) tw = 64;
+				if (th <= 0) th = 64;
+				RenderSystem.enableBlend();
+				g.blit(tex, x, y, size, size, 8.0F, 8.0F, 8, 8, tw, th);
+				g.blit(tex, x, y, size, size, 40.0F, 8.0F, 8, 8, tw, th);
+				RenderSystem.disableBlend();
+			} catch (Throwable ignored) {}
 		}
 	}
 
