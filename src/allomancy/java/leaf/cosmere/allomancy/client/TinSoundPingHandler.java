@@ -3,8 +3,10 @@
  */
 package leaf.cosmere.allomancy.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import org.lwjgl.opengl.GL11;
 import leaf.cosmere.allomancy.common.capabilities.AllomancySpiritwebSubmodule;
 import leaf.cosmere.allomancy.common.manifestation.AllomancyTin;
 import leaf.cosmere.api.Metals;
@@ -380,13 +382,19 @@ public final class TinSoundPingHandler {
 			var renderer = dispatcher.getRenderer(entity);
 			ResourceLocation tex = renderer.getTextureLocation(entity);
 			if (tex == null) return;
-			// Most mob skins use 64x64 layout; face is at (8,8) size 8x8
-			// For 64x32 legacy skins same face coords.
-			// Use blit with explicit texture size 64x64; works for most vanilla mobs.
+
+			// Bind texture so we can read its actual size (data-driven; avoids wrong UVs on 64x32 etc.)
+			Minecraft.getInstance().getTextureManager().bindForSetup(tex);
+			int tw = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+			int th = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+			if (tw <= 0) tw = 64;
+			if (th <= 0) th = 64;
+
 			RenderSystem.enableBlend();
-			g.blit(tex, x, y, size, size, 8.0F, 8.0F, 8, 8, 64, 64);
-			// hat/overlay layer for players/mobs that have it
-			g.blit(tex, x, y, size, size, 40.0F, 8.0F, 8, 8, 64, 64);
+			// Front face (head)
+			g.blit(tex, x, y, size, size, 8.0F, 8.0F, 8, 8, tw, th);
+			// Overlay/hat layer (second head layer)
+			g.blit(tex, x, y, size, size, 40.0F, 8.0F, 8, 8, tw, th);
 			RenderSystem.disableBlend();
 		} catch (Throwable t) {
 			// fallback: do nothing
