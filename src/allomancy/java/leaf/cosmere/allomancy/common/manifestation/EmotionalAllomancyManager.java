@@ -1,14 +1,20 @@
 package leaf.cosmere.allomancy.common.manifestation;
 
+import leaf.cosmere.allomancy.common.Allomancy;
+import leaf.cosmere.allomancy.common.network.packets.SyncEmotionalStateMessage;
 import leaf.cosmere.allomancy.common.registries.AllomancyEffects;
 import leaf.cosmere.api.manifestation.Manifestation;
 import leaf.cosmere.api.spiritweb.ISpiritweb;
 import leaf.cosmere.common.cap.entity.SpiritwebCapability;
 import leaf.cosmere.common.registry.AttributesRegistry;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.*;
 
@@ -44,6 +50,13 @@ public final class EmotionalAllomancyManager {
 		if (!set.remove(effect)) set.add(effect);
 	}
 
+	public static void toggleSelectedEffectAndSync(boolean riot, ISpiritweb data, MobEffect effect) {
+		if (!(data instanceof SpiritwebCapability sw)) return;
+		if (!(sw.getLiving() instanceof ServerPlayer sp)) return;
+		toggleSelectedEffect(riot, sp.getUUID(), effect);
+		syncToPlayer(riot, sp);
+	}
+
 	public static Set<MobEffect> getSelectedEffects(boolean riot, UUID casterId) {
 		Key casterKey = new Key(casterId, casterId, riot);
 		return SELECTED_EFFECTS.getOrDefault(casterKey, Collections.emptySet());
@@ -58,13 +71,12 @@ public final class EmotionalAllomancyManager {
 		if (!(data instanceof SpiritwebCapability sw)) return;
 		if (target == null || !target.isAlive()) return;
 		UUID casterId = sw.getLiving().getUUID();
-		Key key = new Key(casterId, target.getUUID(), riot);
-		// store toggled by caster-mode key in a caster bucket
 		Key casterKey = new Key(casterId, casterId, riot);
 		Set<UUID> set = TOGGLED.computeIfAbsent(casterKey, k -> new HashSet<>());
 		if (!set.remove(target.getUUID())) {
 			set.add(target.getUUID());
 		}
+		if (sw.getLiving() instanceof ServerPlayer sp) syncToPlayer(riot, sp);
 	}
 
 	public static boolean isToggled(boolean riot, UUID casterId, UUID targetId) {
@@ -101,13 +113,14 @@ public final class EmotionalAllomancyManager {
 					for (LivingEntity t : targets) if (t.getUUID().equals(tid)) { exists = true; break; }
 					if (!exists) targets = new ArrayList<>(targets); // ensure mutable
 					if (!exists) targets.add(le);
-				} else if (e == null || (e instanceof LivingEntity le2 && (!le2.isAlive() || le2.distanceTo(caster) > range + 2.0))) {
-					// keep? remove if dead or far out of range
-					if (e == null || !e.isAlive()) {
-						Key casterKey = new Key(casterId, casterId, riot);
-						Set<UUID> set = TOGGLED.get(casterKey);
-						if (set != null) set.remove(tid);
-					}
+				} else if (e == null) {
+					Key casterKey = new Key(casterId, casterId, riot);
+					Set<UUID> set = TOGGLED.get(casterKey);
+					if (set != null) set.remove(tid);
+				} else if (e instanceof LivingEntity le2 && (!le2.isAlive() || le2.distanceTo(caster) > range + 2.0)) {
+					Key casterKey = new Key(casterId, casterId, riot);
+					Set<UUID> set = TOGGLED.get(casterKey);
+					if (set != null) set.remove(tid);
 				}
 			}
 		}
@@ -198,6 +211,25 @@ public final class EmotionalAllomancyManager {
 		}
 		TOGGLED.remove(new Key(casterId, casterId, riot));
 		SELECTED_EFFECTS.remove(new Key(casterId, casterId, riot));
+		if (sw.getLiving() instanceof ServerPlayer sp) syncToPlayer(riot, sp);
+	}
+
+	private static void syncToPlayer(boolean riot, ServerPlayer player) {
+		Set<UUID> toggled = getToggled(riot, player.getUUID());
+		List<Integer> ids = new ArrayList<>();
+		if (player.level() instanceof ServerLevel sl) {
+			for (UUID uuid : toggled) {
+				var e = sl.getEntity(uuid);
+				if (e != null) ids.add(e.getId());
+			}
+		}
+		Set<MobEffect> selected = getSelectedEffects(riot, player.getUUID());
+		List<String> eff = new ArrayList<>();
+		for (MobEffect me : selected) {
+			ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(me);
+			if (id != null) eff.add(id.toString());
+		}
+		Allomancy.packetHandler().sendTo(new SyncEmotionalStateMessage(riot, ids, eff), player);
 	}
 
 	private static void applyAdjustedEffect(LivingEntity target, MobEffectInstance inst, EffectState st, boolean riot, boolean flaring) {
@@ -267,15 +299,27 @@ public final class EmotionalAllomancyManager {
 		if (!(target instanceof net.minecraft.world.entity.Mob mob)) return;
 		mob.setAggressive(true);
 		mob.setNoAi(false);
-		if (mob.getTarget() == null && peers != null && peers.size() > 1) {
-			// pick a different nearby target
+		// chaotic retargeting: if no target, or occasionally, pick a random nearby living entity
+		boolean shouldRetarget = mob.getTarget() == null || !mob.getTarget().isAlive() || mob.getRandom().nextInt(40) == 0;
+		if (!shouldRetarget) return;
+
+		List<LivingEntity> candidates = new ArrayList<>();
+		if (peers != null) {
 			for (LivingEntity p : peers) {
-				if (p != target && p.isAlive()) {
-					mob.setTarget(p);
-					mob.setLastHurtByMob(p);
-					break;
-				}
+				if (p != target && p.isAlive()) candidates.add(p);
 			}
 		}
+		// also look around for any nearby living entities (chaotic)
+		if (candidates.size() < 2) {
+			AABB box = mob.getBoundingBox().inflate(12);
+			List<LivingEntity> nearby = mob.level().getEntitiesOfClass(LivingEntity.class, box, e -> e != mob && e.isAlive());
+			for (LivingEntity p : nearby) {
+				if (p != target && p.isAlive()) candidates.add(p);
+			}
+		}
+		if (candidates.isEmpty()) return;
+		LivingEntity pick = candidates.get(mob.getRandom().nextInt(candidates.size()));
+		mob.setTarget(pick);
+		mob.setLastHurtByMob(pick);
 	}
 }

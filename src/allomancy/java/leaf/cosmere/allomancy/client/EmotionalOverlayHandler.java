@@ -33,6 +33,8 @@ public final class EmotionalOverlayHandler {
 	private static final Set<Integer> CLIENT_TOGGLED_BRASS = new HashSet<>();
 	private static final Set<Integer> CURRENT_TARGETS_ZINC = new HashSet<>();
 	private static final Set<Integer> CURRENT_TARGETS_BRASS = new HashSet<>();
+	private static final Set<String> CLIENT_SELECTED_EFFECTS_ZINC = new HashSet<>();
+	private static final Set<String> CLIENT_SELECTED_EFFECTS_BRASS = new HashSet<>();
 	private static boolean zincBurning = false;
 	private static boolean brassBurning = false;
 	private static double zincRangeCached = 8;
@@ -41,6 +43,17 @@ public final class EmotionalOverlayHandler {
 	public static void toggleClientTarget(boolean riot, int entityId) {
 		Set<Integer> set = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
 		if (!set.remove(entityId)) set.add(entityId);
+	}
+
+	public static void setSyncedState(boolean riot, Set<Integer> toggled, Set<String> selectedEffects) {
+		Set<Integer> t = riot ? CLIENT_TOGGLED_ZINC : CLIENT_TOGGLED_BRASS;
+		Set<String> s = riot ? CLIENT_SELECTED_EFFECTS_ZINC : CLIENT_SELECTED_EFFECTS_BRASS;
+		t.clear(); t.addAll(toggled);
+		s.clear(); s.addAll(selectedEffects);
+	}
+
+	public static Set<String> getClientSelectedEffects(boolean riot) {
+		return riot ? CLIENT_SELECTED_EFFECTS_ZINC : CLIENT_SELECTED_EFFECTS_BRASS;
 	}
 
 	/** Mob-silhouette glow (vanilla outline) for rioter only. */
@@ -80,6 +93,8 @@ public final class EmotionalOverlayHandler {
 		CURRENT_TARGETS_BRASS.clear();
 		zincBurning = false;
 		brassBurning = false;
+		CLIENT_SELECTED_EFFECTS_ZINC.clear();
+		CLIENT_SELECTED_EFFECTS_BRASS.clear();
 	}
 
 	private static void updateTargets(Minecraft mc, Player player) {
@@ -120,6 +135,8 @@ public final class EmotionalOverlayHandler {
 
 		pruneToggled(mc, player, CLIENT_TOGGLED_ZINC, zincActive, zincRangeCached);
 		pruneToggled(mc, player, CLIENT_TOGGLED_BRASS, brassActive, brassRangeCached);
+		if (!zincActive) CLIENT_SELECTED_EFFECTS_ZINC.clear();
+		if (!brassActive) CLIENT_SELECTED_EFFECTS_BRASS.clear();
 	}
 
 	private static void pruneToggled(Minecraft mc, Player player, Set<Integer> set, boolean burning, double range) {
@@ -244,10 +261,10 @@ public final class EmotionalOverlayHandler {
 	}
 
 	private static void renderCrowdCubeFaces(PoseStack poseStack, MultiBufferSource.BufferSource buffer, Player player, int range, float r, float g, float b) {
-		// Translucent animated faces (worldborder-like approximation: pulsing alpha)
+		// Animated translucent faces (worldborder-like approximation: pulsing alpha). Textured worldborder rendertype name varies by mappings; kept as safe debugQuads.
 		Vec3 center = player.position();
 		AABB box = new AABB(center.x - range, center.y - range, center.z - range, center.x + range, center.y + range, center.z + range);
-		float pulse = 0.06f + 0.04f * (float)(0.5D + 0.5D * Math.sin((player.tickCount + Minecraft.getInstance().getFrameTime()) * 0.15D));
+		float pulse = 0.06f + 0.05f * (float)(0.5D + 0.5D * Math.sin((player.tickCount + Minecraft.getInstance().getFrameTime()) * 0.12D));
 		VertexConsumer q = buffer.getBuffer(RenderType.debugQuads());
 		drawFace(q, poseStack, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, r, g, b, pulse);
 		drawFace(q, poseStack, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, r, g, b, pulse);

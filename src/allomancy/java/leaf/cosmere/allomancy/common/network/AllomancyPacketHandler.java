@@ -6,6 +6,7 @@ package leaf.cosmere.allomancy.common.network;
 
 import leaf.cosmere.allomancy.common.Allomancy;
 import leaf.cosmere.allomancy.common.network.packets.EmotionalEffectSelectMessage;
+import leaf.cosmere.allomancy.common.network.packets.SyncEmotionalStateMessage;
 import leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage;
 import leaf.cosmere.allomancy.common.network.packets.PlayerShootProjectileMessage;
 import leaf.cosmere.allomancy.common.network.packets.SetPushStrengthMessage;
@@ -34,6 +35,7 @@ public class AllomancyPacketHandler extends BasePacketHandler
 		registerClientToServer(EntityAllomancyActivateMessage.class, EntityAllomancyActivateMessage::decode);
 		registerClientToServer(SetPushStrengthMessage.class, SetPushStrengthMessage::decode);
 		registerClientToServer(EmotionalEffectSelectMessage.class, EmotionalEffectSelectMessage::decode);
+		registerServerToClient(SyncEmotionalStateMessage.class, SyncEmotionalStateMessage::decode);
 	}
 
 

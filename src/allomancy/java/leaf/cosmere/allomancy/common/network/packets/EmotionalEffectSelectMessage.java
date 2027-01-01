@@ -41,7 +41,7 @@ public class EmotionalEffectSelectMessage implements ICosmerePacket {
             if (id == null) return;
             MobEffect effect = ForgeRegistries.MOB_EFFECTS.getValue(id);
             if (effect == null) return;
-            EmotionalAllomancyManager.toggleSelectedEffect(riot, player.getUUID(), effect);
+            EmotionalAllomancyManager.toggleSelectedEffectAndSync(riot, cap, effect);
         }));
     }
 }
