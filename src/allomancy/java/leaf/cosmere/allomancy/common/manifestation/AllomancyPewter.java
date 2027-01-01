@@ -28,6 +28,7 @@ public class AllomancyPewter extends AllomancyManifestation
 {
 	private static final UUID PEWTER_SPEED_UUID = UUID.fromString("6f8f2e8d-4e7f-4d34-9f6e-7a4f7f0f1a11");
 	private static final UUID PEWTER_STEP_UUID = UUID.fromString("c7b3dd5f-3a5a-4e21-9a8a-2b4a0f3d9c22");
+	private static final UUID PEWTER_ATTACK_UUID = UUID.fromString("2a8d4d5e-1b1c-4f6e-9f2a-7d9b2f1a3c44");
 
 	public AllomancyPewter(Metals.MetalType metalType)
 	{
@@ -128,6 +129,16 @@ public class AllomancyPewter extends AllomancyManifestation
 				step.addTransientModifier(new AttributeModifier(PEWTER_STEP_UUID, "Pewter step assist", amount, AttributeModifier.Operation.ADDITION));
 			}
 		}
+
+		AttributeInstance attack = entity.getAttribute(Attributes.ATTACK_DAMAGE);
+		if (attack != null) {
+			double amount = flaring ? 4.0D : 2.0D;
+			AttributeModifier existing = attack.getModifier(PEWTER_ATTACK_UUID);
+			if (existing == null || Math.abs(existing.getAmount() - amount) > 0.0001D) {
+				if (existing != null) attack.removeModifier(PEWTER_ATTACK_UUID);
+				attack.addTransientModifier(new AttributeModifier(PEWTER_ATTACK_UUID, "Pewter strength", amount, AttributeModifier.Operation.ADDITION));
+			}
+		}
 	}
 
 	public static void removeMovementModifiers(LivingEntity entity) {
@@ -135,6 +146,8 @@ public class AllomancyPewter extends AllomancyManifestation
 		if (speed != null && speed.getModifier(PEWTER_SPEED_UUID) != null) speed.removeModifier(PEWTER_SPEED_UUID);
 		AttributeInstance step = entity.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get());
 		if (step != null && step.getModifier(PEWTER_STEP_UUID) != null) step.removeModifier(PEWTER_STEP_UUID);
+		AttributeInstance attack = entity.getAttribute(Attributes.ATTACK_DAMAGE);
+		if (attack != null && attack.getModifier(PEWTER_ATTACK_UUID) != null) attack.removeModifier(PEWTER_ATTACK_UUID);
 	}
 
 	private static void applyCornerTolerance(Player player, boolean flaring) {
