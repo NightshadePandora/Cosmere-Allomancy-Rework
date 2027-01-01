@@ -289,7 +289,8 @@ public class AllomancyClientEvents
 						}
 						return;
 					}
-					if (holdNow < 8 && !openedBefore && manifestation.isActive(data)) {
+					// 14+: tap toggles target only when sneaking (hold opens radial). No new keybinds.
+					if (holdNow < 8 && !openedBefore && manifestation.isActive(data) && mc.player.isShiftKeyDown()) {
 						int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
 						var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
 						if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) {

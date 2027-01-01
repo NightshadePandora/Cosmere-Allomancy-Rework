@@ -194,6 +194,13 @@ public final class EmotionalAllomancyManager {
 			if (target != null) revertAll(target, entry);
 			it.remove();
 		}
+
+		// occasional stale cleanup for disconnected casters
+		if ((nowTick % 100) == 0) {
+			ENTRIES.entrySet().removeIf(e -> (nowTick - e.getValue().lastTick) > 600);
+			TOGGLED.entrySet().removeIf(e -> e.getValue().isEmpty());
+			SELECTED_EFFECTS.entrySet().removeIf(e -> e.getValue().isEmpty());
+		}
 	}
 
 	public static void clearCaster(boolean riot, ISpiritweb data) {
@@ -214,7 +221,7 @@ public final class EmotionalAllomancyManager {
 		if (sw.getLiving() instanceof ServerPlayer sp) syncToPlayer(riot, sp);
 	}
 
-	private static void syncToPlayer(boolean riot, ServerPlayer player) {
+	public static void syncToPlayer(boolean riot, ServerPlayer player) {
 		Set<UUID> toggled = getToggled(riot, player.getUUID());
 		List<Integer> ids = new ArrayList<>();
 		if (player.level() instanceof ServerLevel sl) {

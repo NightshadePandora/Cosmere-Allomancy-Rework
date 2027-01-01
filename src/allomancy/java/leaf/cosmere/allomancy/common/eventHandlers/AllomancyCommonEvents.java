@@ -20,12 +20,15 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.village.VillagerTradesEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.fml.common.Mod;
 import leaf.cosmere.allomancy.common.registries.AllomancyEffects;
 import leaf.cosmere.common.registry.BlocksRegistry;
 import leaf.cosmere.api.Metals;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
+import leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancyManager;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
 
@@ -66,6 +69,30 @@ public class AllomancyCommonEvents
 		AllomancyEntityThread.serverShutdown = true;
 		IronSteelLinesThread.stopThread(false);
 	}
+	@SubscribeEvent
+	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (event.getEntity() instanceof ServerPlayer sp) {
+			EmotionalAllomancyManager.syncToPlayer(true, sp);
+			EmotionalAllomancyManager.syncToPlayer(false, sp);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+		if (event.getEntity() instanceof ServerPlayer sp) {
+			EmotionalAllomancyManager.syncToPlayer(true, sp);
+			EmotionalAllomancyManager.syncToPlayer(false, sp);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+		if (event.getEntity() instanceof ServerPlayer sp) {
+			EmotionalAllomancyManager.syncToPlayer(true, sp);
+			EmotionalAllomancyManager.syncToPlayer(false, sp);
+		}
+	}
+
 	// TEST ONLY - remove later. Standing on zinc/brass block applies riot/soothe to the player.
 	@SubscribeEvent
 	public static void onPlayerTick(TickEvent.PlayerTickEvent event)
