@@ -50,6 +50,12 @@ public final class EmotionalAllomancyManager {
 	public static void setAltHeld(UUID casterId, boolean held) { if (held) ALT_HELD.add(casterId); else ALT_HELD.remove(casterId); }
 	public static boolean isAltHeld(UUID casterId) { return ALT_HELD.contains(casterId); }
 
+	private static final Set<UUID> ABILITY_ACTIVE_RIOT = new HashSet<>();
+	private static final Set<UUID> ABILITY_ACTIVE_SOOTHE = new HashSet<>();
+	public static boolean isAbilityActive(UUID casterId, boolean riot) { return (riot ? ABILITY_ACTIVE_RIOT : ABILITY_ACTIVE_SOOTHE).contains(casterId); }
+	public static void setAbilityActive(UUID casterId, boolean riot, boolean active) { Set<UUID> s = riot ? ABILITY_ACTIVE_RIOT : ABILITY_ACTIVE_SOOTHE; if (active) s.add(casterId); else s.remove(casterId); }
+	public static void toggleAbilityActive(UUID casterId, boolean riot) { Set<UUID> s = riot ? ABILITY_ACTIVE_RIOT : ABILITY_ACTIVE_SOOTHE; if (!s.remove(casterId)) s.add(casterId); }
+
 	public static void toggleSelectedEffect(boolean riot, UUID casterId, MobEffect effect) {
 		Key casterKey = new Key(casterId, casterId, riot);
 		Set<MobEffect> set = SELECTED_EFFECTS.computeIfAbsent(casterKey, k -> new HashSet<>());

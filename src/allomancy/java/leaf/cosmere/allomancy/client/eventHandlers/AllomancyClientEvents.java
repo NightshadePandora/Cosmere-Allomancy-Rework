@@ -105,7 +105,6 @@ public class AllomancyClientEvents
 			lastAltHeldSent = alt;
 			leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAltHeldMessage(alt));
 		}
-		enforceEmotionalHoldForLowStrength(mc);
 		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;
 		if (dead) {
 			wasDead = true;
@@ -285,16 +284,15 @@ public class AllomancyClientEvents
 			leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
 				var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
 				if (manifestation == null) return;
+				if (!manifestation.isActive(data)) return; // burn/flare controlled by HUD/normal toggle only
 				double strength = manifestation.getStrength(data, false);
 				if (strength < 14) {
-					// <14: hold-to-use (active while held)
-					if (!manifestation.isActive(data)) {
-						leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
-						leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.ChangeManifestationModeMessage(manifestation, (-manifestation.getMode(data)) + 1));
-					}
+					// <14: hold Riot/Soothe to run ability while burning
+					leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAbilityActiveMessage(metal, true));
+					leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancyManager.setAbilityActive(mc.player.getUUID(), riot, true);
 					return;
 				}
-				if (!manifestation.isActive(data)) return;
+				// >=14: hold opens effect radial
 				if (!openedBefore && holdNow >= 8) {
 					boolean zincActive = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(leaf.cosmere.api.Metals.MetalType.ZINC).get().isActive(data);
 					boolean brassActive = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(leaf.cosmere.api.Metals.MetalType.BRASS).get().isActive(data);
@@ -309,28 +307,9 @@ public class AllomancyClientEvents
 					var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
 					if (manifestation == null) return;
 					double strength = manifestation.getStrength(data, false);
-					if (strength < 14) {
-						// Alt+tap while burning (<14 hold-to-use): mark toggle (will apply if released quickly)
-						if (holdNow < 8 && net.minecraft.client.gui.screens.Screen.hasAltDown() && manifestation.isActive(data)) {
-							int state = data.getState(manifestation);
-							boolean batch = state == 1 || state == 2;
-							int id = -1;
-							if (!batch) {
-								int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
-								var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
-								if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) id = ehr.getEntity().getId();
-							}
-							leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.ToggleMarkedEmotionalTargetMessage(metal, id, batch));
-						}
-						// release = deactivate
-						if (manifestation.isActive(data)) {
-							leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
-							leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.ChangeManifestationModeMessage(manifestation, -manifestation.getMode(data)));
-						}
-						return;
-					}
-					// 14+: Alt+tap marks. Sneak+tap toggles 14+ target (legacy). Hold opens radial.
-					if (holdNow < 8 && !openedBefore && manifestation.isActive(data) && net.minecraft.client.gui.screens.Screen.hasAltDown()) {
+
+					// Alt+tap = mark toggle (any strength, while burning)
+					if (holdNow < 8 && !openedBefore && net.minecraft.client.gui.screens.Screen.hasAltDown() && manifestation.isActive(data)) {
 						int state = data.getState(manifestation);
 						boolean batch = state == 1 || state == 2;
 						int id = -1;
@@ -340,16 +319,24 @@ public class AllomancyClientEvents
 							if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) id = ehr.getEntity().getId();
 						}
 						leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.ToggleMarkedEmotionalTargetMessage(metal, id, batch));
+						if (strength >= 14) return; // don't also toggle ability
+						// for <14 fall through to release ability off
+					}
+
+					if (strength < 14) {
+						// release = ability inactive
+						leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAbilityActiveMessage(metal, false));
+						leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancyManager.setAbilityActive(mc.player.getUUID(), riot, false);
 						return;
 					}
-					if (holdNow < 8 && !openedBefore && manifestation.isActive(data) && mc.player.isShiftKeyDown()) {
-						int range = leaf.cosmere.allomancy.common.manifestation.AllomancyZinc.getEmotionalRange(strength);
-						var hit = leaf.cosmere.api.helpers.PlayerHelper.pickWithRange(mc.player, range);
-						if (hit instanceof net.minecraft.world.phys.EntityHitResult ehr) {
-							int id = ehr.getEntity().getId();
-							leaf.cosmere.allomancy.client.EmotionalOverlayHandler.toggleClientTarget(riot, id);
-							leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage(metal, true, id));
-						}
+
+					// >=14: tap toggles ability on/off while burning (no alt, no radial)
+					if (holdNow < 8 && !openedBefore && manifestation.isActive(data)) {
+						boolean currently = leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancyManager.isAbilityActive(mc.player.getUUID(), riot);
+						boolean next = !currently;
+						leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAbilityActiveMessage(metal, next));
+						leaf.cosmere.allomancy.common.manifestation.EmotionalAllomancyManager.setAbilityActive(mc.player.getUUID(), riot, next);
+						mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal((riot ? "Rioting" : "Soothing") + (next ? " ON" : " OFF")), true);
 					}
 				});
 			}

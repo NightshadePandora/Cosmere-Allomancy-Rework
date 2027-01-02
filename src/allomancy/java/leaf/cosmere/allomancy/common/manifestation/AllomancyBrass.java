@@ -47,6 +47,11 @@ public class AllomancyBrass extends AllomancyManifestation
 	{
 		if (data.getLiving().level().isClientSide()) return;
 		if (!(data.getLiving() instanceof Player player)) return;
+		// Ability must be active (Soothe key) while burning. Burning alone does nothing.
+		if (!EmotionalAllomancyManager.isAbilityActive(player.getUUID(), false)) {
+			EmotionalAllomancyManager.clearCaster(false, data);
+			return;
+		}
 
 		int state = data.getState(this);
 		int range = getRange(data);

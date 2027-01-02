@@ -60,6 +60,11 @@ public class AllomancyZinc extends AllomancyManifestation
 		if (!(data.getLiving() instanceof Player player)) {
 			return;
 		}
+		// Ability must be active (Riot key) while burning. Burning alone does nothing.
+		if (!EmotionalAllomancyManager.isAbilityActive(player.getUUID(), true)) {
+			EmotionalAllomancyManager.clearCaster(true, data);
+			return;
+		}
 
 		int state = data.getState(this);
 		int range = getRange(data);

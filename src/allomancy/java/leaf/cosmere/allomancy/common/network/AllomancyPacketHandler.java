@@ -10,6 +10,7 @@ import leaf.cosmere.allomancy.common.network.packets.SyncEmotionalStateMessage;
 import leaf.cosmere.allomancy.common.network.packets.ToggleMarkedTargetsFlareMessage;
 import leaf.cosmere.allomancy.common.network.packets.SetEmotionalAltHeldMessage;
 import leaf.cosmere.allomancy.common.network.packets.ToggleMarkedEmotionalTargetMessage;
+import leaf.cosmere.allomancy.common.network.packets.SetEmotionalAbilityActiveMessage;
 import leaf.cosmere.allomancy.common.network.packets.EntityAllomancyActivateMessage;
 import leaf.cosmere.allomancy.common.network.packets.PlayerShootProjectileMessage;
 import leaf.cosmere.allomancy.common.network.packets.SetPushStrengthMessage;
@@ -42,6 +43,7 @@ public class AllomancyPacketHandler extends BasePacketHandler
 		registerClientToServer(ToggleMarkedTargetsFlareMessage.class, ToggleMarkedTargetsFlareMessage::decode);
 		registerClientToServer(SetEmotionalAltHeldMessage.class, SetEmotionalAltHeldMessage::decode);
 		registerClientToServer(ToggleMarkedEmotionalTargetMessage.class, ToggleMarkedEmotionalTargetMessage::decode);
+		registerClientToServer(SetEmotionalAbilityActiveMessage.class, SetEmotionalAbilityActiveMessage::decode);
 	}
 
 
