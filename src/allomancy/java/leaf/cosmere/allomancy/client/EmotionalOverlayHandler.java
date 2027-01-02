@@ -222,9 +222,10 @@ public final class EmotionalOverlayHandler {
 		RenderSystem.enableDepthTest();
 		VertexConsumer visible = buffer.getBuffer(RenderType.lines());
 		renderRangeBox(poseStack, visible, player, range, r * 0.35f, g * 0.35f, b * 0.35f, 0.25f);
+		// Forcefield cube shows in every state (range cube)
+		renderCrowdCubeFaces(poseStack, buffer, player, range, r, g, b);
 		if (state == 2) {
 			renderCrowdCubeLines(poseStack, visible, player, range, r, g, b, 0.85f);
-			renderCrowdCubeFaces(poseStack, buffer, player, range, r, g, b);
 		} else if (state == 1) {
 			renderConeIndicator(poseStack, visible, player, range, r, g, b, 0.35f);
 		}
