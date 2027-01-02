@@ -105,6 +105,7 @@ public class AllomancyClientEvents
 			lastAltHeldSent = alt;
 			leaf.cosmere.allomancy.common.Allomancy.packetHandler().sendToServer(new leaf.cosmere.allomancy.common.network.packets.SetEmotionalAltHeldMessage(alt));
 		}
+		enforceEmotionalHoldForLowStrength(mc);
 		boolean dead = (mc.player != null && mc.player.isDeadOrDying()) || mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen;
 		if (dead) {
 			wasDead = true;
@@ -241,6 +242,26 @@ public class AllomancyClientEvents
 	private static int sootheHoldTicks = 0;
 	private static boolean riotRadialOpened = false;
 	private static boolean sootheRadialOpened = false;
+
+	private static void enforceEmotionalHoldForLowStrength(Minecraft mc) {
+		if (mc.player == null) return;
+		leaf.cosmere.common.cap.entity.SpiritwebCapability.get(mc.player).ifPresent(data -> {
+			for (leaf.cosmere.api.Metals.MetalType metal : new leaf.cosmere.api.Metals.MetalType[]{leaf.cosmere.api.Metals.MetalType.ZINC, leaf.cosmere.api.Metals.MetalType.BRASS}) {
+				var manifestation = leaf.cosmere.allomancy.common.registries.AllomancyManifestations.ALLOMANCY_POWERS.get(metal).get();
+				if (manifestation == null || !manifestation.isActive(data)) continue;
+				double strength = manifestation.getStrength(data, false);
+				if (strength >= 14) continue;
+				boolean riot = metal == leaf.cosmere.api.Metals.MetalType.ZINC;
+				boolean heldRiotKey = (riot ? leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_RIOT : leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_SOOTHE).isDown();
+				var activatorKey = leaf.cosmere.allomancy.client.AllomancyKeybindings.ALLOMANCY_POWER.get(metal);
+				boolean heldActivator = activatorKey != null && !activatorKey.isUnbound() && activatorKey.isDown();
+				if (!heldRiotKey && !heldActivator) {
+					leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.SetSelectedManifestationMessage(manifestation));
+					leaf.cosmere.common.Cosmere.packetHandler().sendToServer(new leaf.cosmere.common.network.packets.ChangeManifestationModeMessage(manifestation, -manifestation.getMode(data)));
+				}
+			}
+		});
+	}
 
 	private static void handleEmotionalToggleKeys() {
 		Minecraft mc = Minecraft.getInstance();
