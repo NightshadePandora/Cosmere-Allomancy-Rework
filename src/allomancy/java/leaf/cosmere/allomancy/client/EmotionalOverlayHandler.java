@@ -286,31 +286,66 @@ public final class EmotionalOverlayHandler {
 
 	private static void drawMarkedSymbols(Minecraft mc, PoseStack poseStack, VertexConsumer vc, Set<Integer> marked, float r, float g, float b, float a) {
 		if (mc.level == null) return;
+		var cam = mc.gameRenderer.getMainCamera();
+		Vec3 camPos = cam.getPosition();
 		for (int id : marked) {
 			var e = mc.level.getEntity(id);
 			if (e instanceof LivingEntity le && le.isAlive()) {
 				double x = le.getX();
-				double y = le.getY() + le.getBbHeight() + 0.5D;
+				double y = le.getY() + le.getBbHeight() + 0.55D;
 				double z = le.getZ();
-				drawTargetMark(poseStack, vc, x, y, z, r, g, b, a);
+				drawTargetMark(poseStack, vc, camPos, x, y, z, r, g, b, a, mc.level.getGameTime());
 			}
 		}
 	}
 
-	private static void drawTargetMark(PoseStack poseStack, VertexConsumer vc, double x, double y, double z, float r, float g, float b, float a) {
-		// Hollow circle + X (rioter-only marker)
-		int segments = 24;
-		double radius = 0.28D;
+	private static void drawTargetMark(PoseStack poseStack, VertexConsumer vc, Vec3 camPos, double x, double y, double z, float r, float g, float b, float a, long gameTime) {
+		// Billboard marker facing camera (rioter-only). Stylized: outer ring, inner ring, X, cardinal ticks.
+		Vec3 center = new Vec3(x, y, z);
+		Vec3 toCam = camPos.subtract(center);
+		double len = toCam.length();
+		if (len < 0.001D) return;
+		Vec3 forward = toCam.scale(1.0D / len);
+		Vec3 worldUp = new Vec3(0, 1, 0);
+		Vec3 right = forward.cross(worldUp);
+		double rLen = right.length();
+		if (rLen < 0.001D) right = new Vec3(1, 0, 0);
+		else right = right.scale(1.0D / rLen);
+		Vec3 up = right.cross(forward);
+		double uLen = up.length();
+		if (uLen > 0.001D) up = up.scale(1.0D / uLen);
+
+		float pulse = 0.85f + 0.15f * (float) (0.5D + 0.5D * Math.sin(gameTime * 0.25D));
+		float aMain = a * pulse;
+		float aSoft = a * 0.45f * pulse;
+		double outer = 0.30D;
+		double inner = 0.18D;
+		int segments = 28;
 		for (int i = 0; i < segments; i++) {
-			double a0 = (Math.PI * 2D) * i / segments;
-			double a1 = (Math.PI * 2D) * (i + 1) / segments;
-			Vec3 p0 = new Vec3(x + Math.cos(a0) * radius, y + Math.sin(a0) * radius, z);
-			Vec3 p1 = new Vec3(x + Math.cos(a1) * radius, y + Math.sin(a1) * radius, z);
-			line(vc, poseStack, p0, p1, r, g, b, a);
+			double t0 = (Math.PI * 2D) * i / segments;
+			double t1 = (Math.PI * 2D) * (i + 1) / segments;
+			Vec3 p0o = bill(center, right, up, Math.cos(t0) * outer, Math.sin(t0) * outer);
+			Vec3 p1o = bill(center, right, up, Math.cos(t1) * outer, Math.sin(t1) * outer);
+			line(vc, poseStack, p0o, p1o, r, g, b, aMain);
+			Vec3 p0i = bill(center, right, up, Math.cos(t0) * inner, Math.sin(t0) * inner);
+			Vec3 p1i = bill(center, right, up, Math.cos(t1) * inner, Math.sin(t1) * inner);
+			line(vc, poseStack, p0i, p1i, r * 0.8f, g * 0.9f, b, aSoft);
 		}
-		double d = radius * 0.7D;
-		line(vc, poseStack, new Vec3(x - d, y - d, z), new Vec3(x + d, y + d, z), r, g, b, a);
-		line(vc, poseStack, new Vec3(x - d, y + d, z), new Vec3(x + d, y - d, z), r, g, b, a);
+		// X
+		double d = outer * 0.72D;
+		line(vc, poseStack, bill(center, right, up, -d, -d), bill(center, right, up, d, d), r, g, b, aMain);
+		line(vc, poseStack, bill(center, right, up, -d, d), bill(center, right, up, d, -d), r, g, b, aMain);
+		// cardinal ticks
+		double t0 = inner * 0.35D;
+		double t1 = outer + 0.08D;
+		line(vc, poseStack, bill(center, right, up, 0, t0), bill(center, right, up, 0, t1), r, g, b, aSoft);
+		line(vc, poseStack, bill(center, right, up, 0, -t0), bill(center, right, up, 0, -t1), r, g, b, aSoft);
+		line(vc, poseStack, bill(center, right, up, t0, 0), bill(center, right, up, t1, 0), r, g, b, aSoft);
+		line(vc, poseStack, bill(center, right, up, -t0, 0), bill(center, right, up, -t1, 0), r, g, b, aSoft);
+	}
+
+	private static Vec3 bill(Vec3 center, Vec3 right, Vec3 up, double x, double y) {
+		return center.add(right.scale(x)).add(up.scale(y));
 	}
 
 	private static void renderCrowdCubeLines(PoseStack poseStack, VertexConsumer vc, Player player, int range, float r, float g, float b, float a) {
@@ -325,7 +360,8 @@ public final class EmotionalOverlayHandler {
 		AABB box = new AABB(center.x - range, center.y - range, center.z - range, center.x + range, center.y + range, center.z + range);
 		float time = (player.tickCount + Minecraft.getInstance().getFrameTime());
 		float scroll = (time * 0.01f) % 1.0f;
-		float alpha = 0.30f + 0.12f * (float)(0.5D + 0.5D * Math.sin(time * 0.10D));
+		float alpha = 0.30f + 0.12f * (float) (0.5D + 0.5D * Math.sin(time * 0.10D));
+		alpha = Math.max(alpha, 0.35f);
 		float uMax = (range * 2) / 16.0f;
 		float vMax = (range * 2) / 16.0f;
 
@@ -333,31 +369,29 @@ public final class EmotionalOverlayHandler {
 		RenderSystem.defaultBlendFunc();
 		RenderSystem.disableCull();
 		RenderSystem.depthMask(false);
-		RenderSystem.setShader(GameRenderer::getPositionTexShader);
+		RenderSystem.setShader(GameRenderer::getPositionColorTexShader);
 		RenderSystem.setShaderTexture(0, new ResourceLocation("minecraft", "textures/misc/forcefield.png"));
-		RenderSystem.setShaderColor(r, g, b, Math.max(alpha, 0.35f));
 
 		Tesselator tesselator = Tesselator.getInstance();
 		BufferBuilder bb = tesselator.getBuilder();
-		bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+		bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
 		var mat = poseStack.last().pose();
 
 		// bottom
-		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.minX, box.minY, box.maxZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.minX, box.minY, box.maxZ, scroll, uMax, vMax, r, g, b, alpha);
 		// top
-		facePosTex(bb, mat, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.minX, box.maxY, box.minZ, box.maxX, box.maxY, box.minZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax, r, g, b, alpha);
 		// north
-		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.maxX, box.minY, box.minZ, box.maxX, box.maxY, box.minZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax, r, g, b, alpha);
 		// south
-		facePosTex(bb, mat, box.minX, box.minY, box.maxZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.minX, box.minY, box.maxZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.minX, box.maxY, box.maxZ, scroll, uMax, vMax, r, g, b, alpha);
 		// west
-		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.minX, box.minY, box.maxZ, box.minX, box.maxY, box.maxZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.minX, box.minY, box.minZ, box.minX, box.minY, box.maxZ, box.minX, box.maxY, box.maxZ, box.minX, box.maxY, box.minZ, scroll, uMax, vMax, r, g, b, alpha);
 		// east
-		facePosTex(bb, mat, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.maxX, box.maxY, box.minZ, scroll, uMax, vMax);
+		facePosTex(bb, mat, box.maxX, box.minY, box.minZ, box.maxX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ, box.maxX, box.maxY, box.minZ, scroll, uMax, vMax, r, g, b, alpha);
 
 		tesselator.end();
 
-		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 		RenderSystem.depthMask(true);
 		RenderSystem.enableCull();
 		RenderSystem.disableBlend();
@@ -368,11 +402,12 @@ public final class EmotionalOverlayHandler {
 	                               double x2, double y2, double z2,
 	                               double x3, double y3, double z3,
 	                               double x4, double y4, double z4,
-	                               float scroll, float uMax, float vMax) {
-		bb.vertex(mat, (float) x1, (float) y1, (float) z1).uv(scroll, scroll).endVertex();
-		bb.vertex(mat, (float) x2, (float) y2, (float) z2).uv(scroll + uMax, scroll).endVertex();
-		bb.vertex(mat, (float) x3, (float) y3, (float) z3).uv(scroll + uMax, scroll + vMax).endVertex();
-		bb.vertex(mat, (float) x4, (float) y4, (float) z4).uv(scroll, scroll + vMax).endVertex();
+	                               float scroll, float uMax, float vMax,
+	                               float r, float g, float b, float a) {
+		bb.vertex(mat, (float) x1, (float) y1, (float) z1).color(r, g, b, a).uv(scroll, scroll).endVertex();
+		bb.vertex(mat, (float) x2, (float) y2, (float) z2).color(r, g, b, a).uv(scroll + uMax, scroll).endVertex();
+		bb.vertex(mat, (float) x3, (float) y3, (float) z3).color(r, g, b, a).uv(scroll + uMax, scroll + vMax).endVertex();
+		bb.vertex(mat, (float) x4, (float) y4, (float) z4).color(r, g, b, a).uv(scroll, scroll + vMax).endVertex();
 	}
 
 	private static void drawFace(VertexConsumer vc, PoseStack poseStack, double x1, double y, double z1, double x2, double y2, double z2, float r, float g, float b, float a) {
