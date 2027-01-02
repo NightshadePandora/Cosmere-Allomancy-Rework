@@ -254,6 +254,23 @@ public final class EmotionalAllomancyManager {
 		if (sw.getLiving() instanceof ServerPlayer sp) syncToPlayer(riot, sp);
 	}
 
+	public static void revertEffectsOnly(boolean riot, ISpiritweb data) {
+		if (!(data instanceof SpiritwebCapability sw)) return;
+		if (!(sw.getLiving().level() instanceof ServerLevel level)) return;
+		UUID casterId = sw.getLiving().getUUID();
+		Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator();
+		while (it.hasNext()) {
+			var e = it.next();
+			Key k = e.getKey();
+			if (!k.caster.equals(casterId) || k.riot != riot) continue;
+			LivingEntity target = level.getEntity(k.target) instanceof LivingEntity le ? le : null;
+			if (target != null) revertAll(target, e.getValue());
+			it.remove();
+		}
+		// Keep marks/selection while burning; only pause active emotional effects.
+		if (sw.getLiving() instanceof ServerPlayer sp) syncToPlayer(riot, sp);
+	}
+
 	public static void syncToPlayer(boolean riot, ServerPlayer player) {
 		Set<UUID> toggled = getToggled(riot, player.getUUID());
 		Set<UUID> marked = getMarked(riot, player.getUUID());

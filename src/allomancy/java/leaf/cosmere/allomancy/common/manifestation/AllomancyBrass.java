@@ -43,13 +43,23 @@ public class AllomancyBrass extends AllomancyManifestation
 	}
 
 	@Override
+	public void onModeChange(ISpiritweb data, int lastMode)
+	{
+		super.onModeChange(data, lastMode);
+		if (getMode(data) == 0 && data.getLiving() != null && !data.getLiving().level().isClientSide()) {
+			EmotionalAllomancyManager.clearCaster(false, data);
+			EmotionalAllomancyManager.setAbilityActive(data.getLiving().getUUID(), false, false);
+		}
+	}
+
+	@Override
 	public void applyEffectTick(ISpiritweb data)
 	{
 		if (data.getLiving().level().isClientSide()) return;
 		if (!(data.getLiving() instanceof Player player)) return;
 		// Ability must be active (Soothe key) while burning. Burning alone does nothing.
 		if (!EmotionalAllomancyManager.isAbilityActive(player.getUUID(), false)) {
-			EmotionalAllomancyManager.clearCaster(false, data);
+			EmotionalAllomancyManager.revertEffectsOnly(false, data);
 			return;
 		}
 
@@ -57,14 +67,5 @@ public class AllomancyBrass extends AllomancyManifestation
 		int range = getRange(data);
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
 		EmotionalAllomancyManager.tick(false, data, this, targets);
-	}
-
-	@Override
-	public void onModeChange(ISpiritweb data, int lastMode)
-	{
-		super.onModeChange(data, lastMode);
-		if (!isActive(data)) {
-			EmotionalAllomancyManager.clearCaster(false, data);
-		}
 	}
 }

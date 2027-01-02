@@ -53,6 +53,16 @@ public class AllomancyZinc extends AllomancyManifestation
 	}
 
 	@Override
+	public void onModeChange(ISpiritweb data, int lastMode)
+	{
+		super.onModeChange(data, lastMode);
+		if (getMode(data) == 0 && data.getLiving() != null && !data.getLiving().level().isClientSide()) {
+			EmotionalAllomancyManager.clearCaster(true, data);
+			EmotionalAllomancyManager.setAbilityActive(data.getLiving().getUUID(), true, false);
+		}
+	}
+
+	@Override
 	public void applyEffectTick(ISpiritweb data)
 	{
 		// Client visuals handled by EmotionalOverlayHandler.
@@ -62,7 +72,7 @@ public class AllomancyZinc extends AllomancyManifestation
 		}
 		// Ability must be active (Riot key) while burning. Burning alone does nothing.
 		if (!EmotionalAllomancyManager.isAbilityActive(player.getUUID(), true)) {
-			EmotionalAllomancyManager.clearCaster(true, data);
+			EmotionalAllomancyManager.revertEffectsOnly(true, data);
 			return;
 		}
 
@@ -70,14 +80,5 @@ public class AllomancyZinc extends AllomancyManifestation
 		int range = getRange(data);
 		List<LivingEntity> targets = EmotionalAllomancy.getTargets(player, state, range);
 		EmotionalAllomancyManager.tickZincRedesigned(data, this, player, state, range, targets);
-	}
-
-	@Override
-	public void onModeChange(ISpiritweb data, int lastMode)
-	{
-		super.onModeChange(data, lastMode);
-		if (!isActive(data)) {
-			EmotionalAllomancyManager.clearCaster(true, data);
-		}
 	}
 }

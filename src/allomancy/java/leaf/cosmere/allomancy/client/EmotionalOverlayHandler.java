@@ -332,9 +332,10 @@ public final class EmotionalOverlayHandler {
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
 		RenderSystem.disableCull();
+		RenderSystem.depthMask(false);
 		RenderSystem.setShader(GameRenderer::getPositionTexShader);
 		RenderSystem.setShaderTexture(0, new ResourceLocation("minecraft", "textures/misc/forcefield.png"));
-		RenderSystem.setShaderColor(r, g, b, alpha);
+		RenderSystem.setShaderColor(r, g, b, Math.max(alpha, 0.35f));
 
 		Tesselator tesselator = Tesselator.getInstance();
 		BufferBuilder bb = tesselator.getBuilder();
@@ -357,6 +358,7 @@ public final class EmotionalOverlayHandler {
 		tesselator.end();
 
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+		RenderSystem.depthMask(true);
 		RenderSystem.enableCull();
 		RenderSystem.disableBlend();
 	}
