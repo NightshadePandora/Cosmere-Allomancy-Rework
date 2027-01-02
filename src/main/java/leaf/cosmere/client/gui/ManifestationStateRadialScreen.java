@@ -76,10 +76,18 @@ public class ManifestationStateRadialScreen extends Screen
 			gui.drawString(this.font, name, tx - tw / 2, ty - 4, isHovered ? 0xFFFFFFFF : 0xFFE7D7B0, false);
 		}
 
-		drawCircle(gui, cx, cy, 20, 0xCC2A1A12);
-		drawCircle(gui, cx, cy, 22, 0x66CCAA66);
-		String center = "State";
-		gui.drawString(this.font, center, cx - this.font.width(center) / 2, cy - 4, 0xFFE7D7B0, false);
+		boolean emotional = isEmotionalMetal();
+		boolean includeMarked = emotional && getIncludeMarkedFlareSafe();
+		int centerFill = emotional ? (includeMarked ? 0xCC6A93B8 : 0xCC2A1A12) : 0xCC2A1A12;
+		int centerRing = emotional ? (includeMarked ? 0xFFB9D7F2 : 0x88CCAA66) : 0x66CCAA66;
+		drawCircle(gui, cx, cy, 20, centerFill);
+		drawCircle(gui, cx, cy, 22, centerRing);
+		if (emotional) {
+			drawCircle(gui, cx, cy, 6, includeMarked ? 0xFFEAF6FF : 0x88555555);
+		}
+		String center = emotional ? (includeMarked ? "Marks" : "State") : "State";
+		int centerColor = emotional ? (includeMarked ? 0xFFF4FAFF : 0xFFE7D7B0) : 0xFFE7D7B0;
+		gui.drawString(this.font, center, cx - this.font.width(center) / 2, cy - 4, centerColor, false);
 
 		super.render(gui, mouseX, mouseY, partialTick);
 	}
@@ -134,6 +142,15 @@ public class ManifestationStateRadialScreen extends Screen
 		if (id == null) return false;
 		String p = id.getPath();
 		return "zinc".equals(p) || "brass".equals(p);
+	}
+
+	private boolean getIncludeMarkedFlareSafe() {
+		try {
+			Class<?> overlay = Class.forName("leaf.cosmere.allomancy.client.EmotionalOverlayHandler");
+			return (boolean) overlay.getMethod("isIncludeMarkedFlare").invoke(null);
+		} catch (Throwable ignored) {
+			return false;
+		}
 	}
 
 	@Override

@@ -316,12 +316,23 @@ public final class EmotionalOverlayHandler {
 		double uLen = up.length();
 		if (uLen > 0.001D) up = up.scale(1.0D / uLen);
 
-		float pulse = 0.85f + 0.15f * (float) (0.5D + 0.5D * Math.sin(gameTime * 0.25D));
-		float aMain = a * pulse;
-		float aSoft = a * 0.45f * pulse;
-		double outer = 0.30D;
-		double inner = 0.18D;
-		int segments = 28;
+		float pulse = 0.88f + 0.12f * (float) (0.5D + 0.5D * Math.sin(gameTime * 0.25D));
+		float aMain = Math.min(1.0f, a * pulse);
+		float aSoft = Math.min(1.0f, a * 0.70f * pulse);
+		double outer = 0.34D;
+		double inner = 0.20D;
+		int segments = 32;
+
+		// Dark outline pass for readability on bright backgrounds
+		drawTargetMarkPass(poseStack, vc, center, right, up, outer + 0.03D, inner + 0.03D, segments, 0.02f, 0.02f, 0.03f, Math.min(1.0f, aMain * 0.85f), 0.02f, 0.02f, 0.03f, Math.min(1.0f, aSoft * 0.85f));
+		// Zinc-colored pass
+		drawTargetMarkPass(poseStack, vc, center, right, up, outer, inner, segments, r, g, b, aMain, r * 0.85f, g * 0.95f, b, aSoft);
+	}
+
+	private static void drawTargetMarkPass(PoseStack poseStack, VertexConsumer vc, Vec3 center, Vec3 right, Vec3 up,
+	                                       double outer, double inner, int segments,
+	                                       float r, float g, float b, float aMain,
+	                                       float r2, float g2, float b2, float aSoft) {
 		for (int i = 0; i < segments; i++) {
 			double t0 = (Math.PI * 2D) * i / segments;
 			double t1 = (Math.PI * 2D) * (i + 1) / segments;
@@ -330,7 +341,7 @@ public final class EmotionalOverlayHandler {
 			line(vc, poseStack, p0o, p1o, r, g, b, aMain);
 			Vec3 p0i = bill(center, right, up, Math.cos(t0) * inner, Math.sin(t0) * inner);
 			Vec3 p1i = bill(center, right, up, Math.cos(t1) * inner, Math.sin(t1) * inner);
-			line(vc, poseStack, p0i, p1i, r * 0.8f, g * 0.9f, b, aSoft);
+			line(vc, poseStack, p0i, p1i, r2, g2, b2, aSoft);
 		}
 		// X
 		double d = outer * 0.72D;
@@ -338,7 +349,7 @@ public final class EmotionalOverlayHandler {
 		line(vc, poseStack, bill(center, right, up, -d, d), bill(center, right, up, d, -d), r, g, b, aMain);
 		// cardinal ticks
 		double t0 = inner * 0.35D;
-		double t1 = outer + 0.08D;
+		double t1 = outer + 0.10D;
 		line(vc, poseStack, bill(center, right, up, 0, t0), bill(center, right, up, 0, t1), r, g, b, aSoft);
 		line(vc, poseStack, bill(center, right, up, 0, -t0), bill(center, right, up, 0, -t1), r, g, b, aSoft);
 		line(vc, poseStack, bill(center, right, up, t0, 0), bill(center, right, up, t1, 0), r, g, b, aSoft);
